@@ -1,0 +1,86 @@
+<script setup>
+import AdminLayout from '@/Layouts/AdminLayout.vue';
+import InputError from '@/Components/InputError.vue';
+import InputLabel from '@/Components/InputLabel.vue';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
+import TextInput from '@/Components/TextInput.vue';
+import { Head, Link, useForm } from '@inertiajs/vue3';
+
+const form = useForm({
+    name: '',
+    description: '',
+    min_price: '',
+});
+
+function submit() {
+    form.post(route('admin.services.store'));
+}
+</script>
+
+<template>
+    <Head title="Crear Servicio" />
+
+    <AdminLayout>
+        <template #header>
+            <h2 class="text-xl font-semibold leading-tight text-gray-800">
+                Crear Servicio
+            </h2>
+        </template>
+
+        <div class="py-12">
+            <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
+                <div class="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <form @submit.prevent="submit" class="p-6">
+                        <div class="mb-4">
+                            <InputLabel for="name" value="Nombre" />
+                            <TextInput
+                                id="name"
+                                v-model="form.name"
+                                type="text"
+                                class="mt-1 block w-full"
+                                autofocus
+                            />
+                            <InputError :message="form.errors.name" class="mt-2" />
+                        </div>
+
+                        <div class="mb-4">
+                            <InputLabel for="description" value="Descripción" />
+                            <textarea
+                                id="description"
+                                v-model="form.description"
+                                class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
+                                rows="3"
+                            />
+                            <InputError :message="form.errors.description" class="mt-2" />
+                        </div>
+
+                        <div class="mb-4">
+                            <InputLabel for="min_price" value="Precio Mínimo" />
+                            <TextInput
+                                id="min_price"
+                                v-model="form.min_price"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                class="mt-1 block w-full"
+                            />
+                            <InputError :message="form.errors.min_price" class="mt-2" />
+                        </div>
+
+                        <div class="flex items-center justify-end mt-6">
+                            <Link
+                                :href="route('admin.services.index')"
+                                class="me-3 text-sm text-gray-600 underline hover:text-gray-900"
+                            >
+                                Cancelar
+                            </Link>
+                            <PrimaryButton :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
+                                Crear Servicio
+                            </PrimaryButton>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </AdminLayout>
+</template>
