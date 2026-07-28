@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Http\Requests\Admin;
+
+use App\Services\SchedulingService;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\ValidationException;
+
+class StoreAttentionRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        return [
+            'client_id' => ['required', 'exists:clients,id'],
+            'scheduled_date' => ['nullable', 'date'],
+            'scheduled_time' => ['nullable', 'date_format:H:i'],
+            'notes' => ['nullable', 'string'],
+            'services' => ['required', 'array', 'min:1'],
+            'services.*.service_id' => ['required', 'exists:services,id'],
+            'services.*.employee_id' => ['required', 'exists:users,id'],
+            'services.*.estimated_price' => ['required', 'numeric', 'min:0'],
+            'services.*.duration_minutes' => ['nullable', 'integer', 'min:5'],
+        ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->any()) {
+                return;
+            }
+
+            if (!$this->scheduled_date || !$this->scheduled_time) {
+                return;
+            }
+
+            $scheduling = app(SchedulingService::class);
+            $totalMinutes = collect($this->services)->sum('duration_minutes') ?: 60;
+            $endTime = $scheduling->calculateEndTime($this->scheduled_time, $totalMinutes);
+
+            $employeeIds = collect($this->services)->pluck('employee_id')->unique();
+
+            foreach ($employeeIds as $employeeId) {
+                if ($scheduling->hasOverlap($employeeId, $this->scheduled_date, $this->scheduled_time, $endTime)) {
+                    $employeeName = \App\Models\User::find($employeeId)?->name ?? "Empleado #{$employeeId}";
+                    throw ValidationException::withMessages([
+                        'services' => "El empleado {$employeeName} ya tiene una atención programada en ese horario.",
+                    ]);
+                }
+            }
+        });
+    }
+}

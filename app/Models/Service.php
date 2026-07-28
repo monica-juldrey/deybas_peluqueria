@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['name', 'description', 'min_price'])]
+#[Fillable(['name', 'description', 'base_price', 'duration_minutes', 'is_active'])]
 class Service extends Model
 {
     use HasFactory;
@@ -14,7 +14,9 @@ class Service extends Model
     protected function casts(): array
     {
         return [
-            'min_price' => 'decimal:2',
+            'base_price' => 'decimal:2',
+            'duration_minutes' => 'integer',
+            'is_active' => 'boolean',
         ];
     }
 }

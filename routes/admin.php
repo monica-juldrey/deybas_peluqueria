@@ -1,18 +1,47 @@
 <?php
 
+use App\Http\Controllers\Admin\AdditiveController;
+use App\Http\Controllers\Admin\AttentionController;
+use App\Http\Controllers\Admin\AttentionServiceController;
+use App\Http\Controllers\Admin\AttentionWorkflowController;
+use App\Http\Controllers\Admin\ClientController;
+use App\Http\Controllers\Admin\DiscountController;
 use App\Http\Controllers\Admin\EmployeeController;
+use App\Http\Controllers\Admin\PaymentController;
+use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ServiceController;
+use App\Http\Controllers\Admin\DashboardController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
 
-    Route::get('/dashboard', function () {
-        return Inertia::render('Admin/Dashboard');
-    })->name('dashboard');
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
     Route::resource('employees', EmployeeController::class)->except(['show']);
     Route::resource('services', ServiceController::class)->except(['show']);
     Route::resource('products', ProductController::class)->except(['show']);
+    Route::resource('clients', ClientController::class)->except(['show']);
+    Route::resource('additives', AdditiveController::class)->except(['show']);
+    Route::resource('discounts', DiscountController::class)->except(['show']);
+    Route::resource('payment-methods', PaymentMethodController::class)->except(['show']);
+
+    Route::resource('attentions', AttentionController::class);
+
+    Route::post('attentions/{attention}/services', [AttentionServiceController::class, 'store']);
+    Route::patch('attentions/{attention}/services/{attentionService}', [AttentionServiceController::class, 'update']);
+    Route::delete('attentions/{attention}/services/{attentionService}', [AttentionServiceController::class, 'destroy']);
+
+    Route::post('attentions/{attention}/services/{attentionService}/additives', [AttentionServiceController::class, 'storeAdditive']);
+    Route::delete('attentions/{attention}/services/{attentionService}/additives/{additive}', [AttentionServiceController::class, 'destroyAdditive']);
+    Route::post('attentions/{attention}/services/{attentionService}/discounts', [AttentionServiceController::class, 'storeDiscount']);
+    Route::delete('attentions/{attention}/services/{attentionService}/discounts/{discount}', [AttentionServiceController::class, 'destroyDiscount']);
+
+    Route::post('attentions/{attention}/start', [AttentionWorkflowController::class, 'start']);
+    Route::post('attentions/{attention}/close', [AttentionWorkflowController::class, 'close']);
+    Route::post('attentions/{attention}/pay', [AttentionWorkflowController::class, 'markPaid']);
+
+    Route::post('attentions/{attention}/payments', [PaymentController::class, 'store']);
+    Route::delete('attentions/{attention}/payments/{payment}', [PaymentController::class, 'destroy']);
 });

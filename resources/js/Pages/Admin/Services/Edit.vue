@@ -13,7 +13,9 @@ const props = defineProps({
 const form = useForm({
     name: props.service.name,
     description: props.service.description || '',
-    min_price: props.service.min_price,
+    base_price: props.service.base_price,
+    duration_minutes: props.service.duration_minutes || 60,
+    is_active: props.service.is_active,
 });
 
 function submit() {
@@ -59,16 +61,41 @@ function submit() {
                         </div>
 
                         <div class="mb-4">
-                            <InputLabel for="min_price" value="Precio Mínimo" />
+                            <InputLabel for="base_price" value="Precio Base" />
                             <TextInput
-                                id="min_price"
-                                v-model="form.min_price"
+                                id="base_price"
+                                v-model="form.base_price"
                                 type="number"
                                 step="0.01"
                                 min="0"
                                 class="mt-1 block w-full"
                             />
-                            <InputError :message="form.errors.min_price" class="mt-2" />
+                            <InputError :message="form.errors.base_price" class="mt-2" />
+                        </div>
+
+                        <div class="mb-4">
+                            <InputLabel for="duration_minutes" value="Duración (minutos)" />
+                            <TextInput
+                                id="duration_minutes"
+                                v-model="form.duration_minutes"
+                                type="number"
+                                step="5"
+                                min="5"
+                                class="mt-1 block w-full"
+                            />
+                            <InputError :message="form.errors.duration_minutes" class="mt-2" />
+                        </div>
+
+                        <div class="mb-4">
+                            <InputLabel for="is_active" value="Activo" />
+                            <select
+                                id="is_active"
+                                v-model="form.is_active"
+                                class="mt-1 block w-full border-gray-300 rounded-md shadow-sm"
+                            >
+                                <option :value="true">Si</option>
+                                <option :value="false">No</option>
+                            </select>
                         </div>
 
                         <div class="flex items-center justify-end mt-6">

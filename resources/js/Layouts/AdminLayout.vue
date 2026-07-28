@@ -31,6 +31,18 @@ const showingNavigationDropdown = ref(false);
                                     Dashboard
                                 </NavLink>
                                 <NavLink
+                                    :href="route('admin.attentions.index')"
+                                    :active="route().current('admin.attentions.*')"
+                                >
+                                    Atenciones
+                                </NavLink>
+                                <NavLink
+                                    :href="route('admin.clients.index')"
+                                    :active="route().current('admin.clients.*')"
+                                >
+                                    Clientes
+                                </NavLink>
+                                <NavLink
                                     :href="route('admin.employees.index')"
                                     :active="route().current('admin.employees.*')"
                                 >
@@ -130,6 +142,18 @@ const showingNavigationDropdown = ref(false);
                             :active="route().current('admin.dashboard')"
                         >
                             Dashboard
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            :href="route('admin.attentions.index')"
+                            :active="route().current('admin.attentions.*')"
+                        >
+                            Atenciones
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            :href="route('admin.clients.index')"
+                            :active="route().current('admin.clients.*')"
+                        >
+                            Clientes
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             :href="route('admin.employees.index')"

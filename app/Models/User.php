@@ -22,6 +22,11 @@ class User extends Authenticatable
         return $this->role === 'admin';
     }
 
+    public function executedServices(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(AttentionService::class, 'employee_id');
+    }
+
     /**
      * Get the attributes that should be cast.
      *

@@ -61,7 +61,10 @@ function deleteService() {
                                     Descripción
                                 </th>
                                 <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                                    Precio Mínimo
+                                    Precio Base
+                                </th>
+                                <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                    Activo
                                 </th>
                                 <th class="px-6 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
                                     Acciones
@@ -77,7 +80,10 @@ function deleteService() {
                                     {{ service.description || '—' }}
                                 </td>
                                 <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-900">
-                                    ${{ Number(service.min_price).toLocaleString() }}
+                                    ${{ Number(service.base_price).toLocaleString() }}
+                                </td>
+                                <td class="whitespace-nowrap px-6 py-4 text-sm">
+                                    {{ service.is_active ? 'Si' : 'No' }}
                                 </td>
                                 <td class="whitespace-nowrap px-6 py-4 text-right text-sm font-medium">
                                     <Link
@@ -95,7 +101,7 @@ function deleteService() {
                                 </td>
                             </tr>
                             <tr v-if="services.length === 0">
-                                <td colspan="4" class="px-6 py-4 text-center text-sm text-gray-500">
+                                <td colspan="5" class="px-6 py-4 text-center text-sm text-gray-500">
                                     No hay servicios registrados.
                                 </td>
                             </tr>

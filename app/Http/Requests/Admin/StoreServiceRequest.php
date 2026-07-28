@@ -16,7 +16,9 @@ class StoreServiceRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'min_price' => ['required', 'numeric', 'min:0'],
+            'base_price' => ['required', 'numeric', 'min:0'],
+            'duration_minutes' => ['nullable', 'integer', 'min:5'],
+            'is_active' => ['boolean'],
         ];
     }
 }
