@@ -35,6 +35,10 @@ class PaymentController extends Controller
 
     public function destroy(Attention $attention, Payment $payment): RedirectResponse
     {
+        if ($attention->status === Attention::STATUS_CANCELLED) {
+            abort(422, 'No se pueden eliminar pagos de una atención cancelada.');
+        }
+
         if ($attention->status === 'paid') {
             abort(422, 'No se pueden eliminar pagos de una atención pagada.');
         }

@@ -9,6 +9,7 @@ use App\Models\Attention;
 use App\Models\AttentionService;
 use App\Models\Client;
 use App\Models\Discount;
+use App\Models\Payment;
 use App\Models\PaymentMethod;
 use App\Models\Service;
 use App\Models\User;
@@ -184,6 +185,29 @@ class AttentionCancellationTest extends TestCase
         $this->assertSame(Attention::STATUS_CANCELLED, $attention->fresh()->status);
         $this->assertSame('0.00', (string) $service->fresh()->commission_amount);
         $this->assertSame(0, $attention->fresh()->payments()->count());
+    }
+
+    public function test_cancelled_attention_payment_destroy_is_rejected_and_commission_stays_zero(): void
+    {
+        $admin = $this->admin();
+        $attention = $this->cancelledClosedAttention($this->employee());
+        $service = $attention->services()->first();
+        $method = PaymentMethod::create(['name' => 'Efectivo', 'is_active' => true]);
+        $payment = Payment::create([
+            'attention_id' => $attention->id,
+            'payment_method_id' => $method->id,
+            'amount' => 10,
+        ]);
+
+        $response = $this->actingAs($admin)->delete(
+            '/admin/attentions/'.$attention->id.'/payments/'.$payment->id
+        );
+
+        $response->assertStatus(422);
+        $this->assertSame(Attention::STATUS_CANCELLED, $attention->fresh()->status);
+        $this->assertSame('0.00', (string) $service->fresh()->commission_amount);
+        // The payment row survives — cancelled is immutable for payment writes too.
+        $this->assertSame(1, $attention->fresh()->payments()->count());
     }
 
     public function test_cancel_reserved_attention_records_audit_trail(): void
