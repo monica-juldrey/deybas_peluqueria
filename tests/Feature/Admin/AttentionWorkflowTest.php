@@ -292,6 +292,42 @@ class AttentionWorkflowTest extends TestCase
         $this->assertSame(Attention::STATUS_CANCELLED, $attention->fresh()->status);
     }
 
+    public function test_admin_start_reserved_attention_succeeds(): void
+    {
+        $admin = $this->admin();
+        $attention = $this->reservedAttention($this->employee());
+
+        $response = $this->actingAs($admin)->post(route('admin.attentions.start', $attention->id));
+
+        $response->assertRedirect(route('admin.attentions.show', $attention->id));
+        $this->assertSame(Attention::STATUS_IN_PROGRESS, $attention->fresh()->status);
+    }
+
+    public function test_employee_start_own_reserved_attention_succeeds(): void
+    {
+        $employee = $this->employee();
+        $attention = $this->reservedAttention($employee);
+
+        $response = $this->actingAs($employee)->post(route('employee.attentions.start', $attention->id));
+
+        $response->assertRedirect(route('employee.attentions.show', $attention->id));
+        // W3: the guarded UPDATE with the attention_services.employee_id
+        // whereExists scope succeeded — the employee's own service qualifies.
+        $this->assertSame(Attention::STATUS_IN_PROGRESS, $attention->fresh()->status);
+    }
+
+    public function test_employee_start_other_employees_reserved_attention_is_forbidden(): void
+    {
+        $employeeA = $this->employee();
+        $employeeB = $this->employee();
+        $attention = $this->reservedAttention($employeeA);
+
+        $response = $this->actingAs($employeeB)->post(route('employee.attentions.start', $attention->id));
+
+        $response->assertStatus(403);
+        $this->assertSame(Attention::STATUS_RESERVED, $attention->fresh()->status);
+    }
+
     public function test_admin_mark_paid_with_difference_creates_payment_and_succeeds(): void
     {
         $admin = $this->admin();
@@ -316,5 +352,40 @@ class AttentionWorkflowTest extends TestCase
         $payments = $attention->payments()->get();
         $this->assertCount(2, $payments);
         $this->assertSame(50.0, (float) $payments->sum('amount'));
+    }
+
+    public function test_admin_mark_paid_no_payments_is_rejected(): void
+    {
+        $admin = $this->admin();
+        $attention = $this->closedAttention($this->employee()); // final_total 50, no payments
+
+        $response = $this->actingAs($admin)->post(route('admin.attentions.pay', $attention->id));
+
+        $response->assertStatus(422);
+        // W4 post-UPDATE rollback semantics: the guarded UPDATE flipped the row
+        // to paid inside the transaction, then the missing-payment check aborted
+        // 422 and the transaction rolled back — the row must still be closed.
+        $this->assertSame(Attention::STATUS_CLOSED, $attention->fresh()->status);
+        $this->assertNull($attention->fresh()->paid_at);
+    }
+
+    public function test_admin_mark_paid_overpaid_is_rejected(): void
+    {
+        $admin = $this->admin();
+        $attention = $this->closedAttention($this->employee()); // final_total 50
+        $method = PaymentMethod::create(['name' => 'Efectivo', 'is_active' => true]);
+        Payment::create([
+            'attention_id' => $attention->id,
+            'payment_method_id' => $method->id,
+            'amount' => 70,
+        ]);
+
+        $response = $this->actingAs($admin)->post(route('admin.attentions.pay', $attention->id));
+
+        $response->assertStatus(422);
+        // Overpaid aborts BEFORE the guarded UPDATE — nothing was written.
+        $this->assertSame(Attention::STATUS_CLOSED, $attention->fresh()->status);
+        $this->assertSame(1, $attention->payments()->count());
+        $this->assertSame(70.0, (float) $attention->payments()->sum('amount'));
     }
 }
