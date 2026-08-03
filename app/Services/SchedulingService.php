@@ -40,7 +40,7 @@ class SchedulingService
             ->where('employee_id', $employeeId)
             ->whereHas('attention', function ($q) use ($date, $excludeAttentionId) {
                 $q->whereDate('scheduled_date', $date)
-                    ->whereNotIn('status', ['paid']);
+                    ->where('status', '!=', Attention::STATUS_CANCELLED);
                 if ($excludeAttentionId) {
                     $q->where('attentions.id', '!=', $excludeAttentionId);
                 }
@@ -55,8 +55,18 @@ class SchedulingService
                     return false;
                 }
 
-                return $newStart < $existingEnd && $newEnd > $existingStart;
+                return self::rangesOverlap($newStart, $newEnd, $existingStart, $existingEnd);
             });
+    }
+
+    /**
+     * Exclusive-boundary overlap rule (design: "conflict iff newStart <
+     * existingEnd AND newEnd > existingStart" — a boundary touch is NOT a
+     * conflict). Pure so the occupancy semantics are unit-testable without a DB.
+     */
+    public static function rangesOverlap(int $newStart, int $newEnd, int $existingStart, int $existingEnd): bool
+    {
+        return $newStart < $existingEnd && $newEnd > $existingStart;
     }
 
     /**
@@ -82,6 +92,7 @@ class SchedulingService
     {
         $start = Carbon::parse($scheduledTime);
         $end = $start->copy()->addMinutes($totalDurationMinutes);
+
         return $end->format('H:i:s');
     }
 
@@ -92,7 +103,7 @@ class SchedulingService
 
     public function recalculateEndTime(Attention $attention): void
     {
-        if (!$attention->scheduled_time) {
+        if (! $attention->scheduled_time) {
             return;
         }
 
