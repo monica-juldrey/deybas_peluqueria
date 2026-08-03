@@ -44,6 +44,10 @@ const grid = computed(() => {
     }
 
     for (const attention of props.attentions) {
+        // S4: cancelled attentions no longer occupy their slot — hide them from
+        // the grid so a rebooked slot is not drawn as colliding. Index/Show
+        // still surface the cancelled status from the same data.
+        if (attention.status === 'cancelled') continue;
         if (!attention.scheduled_date || attention.scheduled_date.substring(0, 10) !== props.date) continue;
         if (!attention.scheduled_time) continue;
 

@@ -26,7 +26,10 @@ class AttentionController extends Controller
             ->with(['client', 'services.service'])
             ->orderBy('scheduled_date')
             ->orderBy('scheduled_time')
-            ->get();
+            ->get()
+            // S6: the audit trail is admin-facing — keep it out of the
+            // employee payload (employee UI never renders it).
+            ->makeHidden(['cancelled_reason', 'cancelled_by_user_id', 'cancelled_at']);
 
         return Inertia::render('Employee/Dashboard', [
             'attentions' => $attentions,
@@ -44,7 +47,8 @@ class AttentionController extends Controller
         })
             ->with(['client', 'services.service', 'services.employee'])
             ->latest()
-            ->get();
+            ->get()
+            ->makeHidden(['cancelled_reason', 'cancelled_by_user_id', 'cancelled_at']);
 
         return Inertia::render('Employee/Attentions/Index', [
             'attentions' => $attentions,
@@ -68,6 +72,9 @@ class AttentionController extends Controller
             'services.additives.additive',
             'services.discounts.discount',
         ]);
+
+        // S6: same audit-field scoping as index()/dashboard().
+        $attention->makeHidden(['cancelled_reason', 'cancelled_by_user_id', 'cancelled_at']);
 
         $myServiceIds = $attention->services
             ->where('employee_id', $employeeId)
