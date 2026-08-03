@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Attention;
 use App\Services\AttentionServiceCalculator;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 
 class AttentionWorkflowController extends Controller
 {
@@ -50,10 +51,20 @@ class AttentionWorkflowController extends Controller
 
         $this->calculator->recalculateAttentionTotals($attention);
 
-        $attention->update([
-            'status' => 'closed',
-            'closed_at' => now(),
-        ]);
+        // W4 atomic guard: a racing cancel (or any concurrent transition) makes
+        // the conditional UPDATE affect 0 rows — answer 409 instead of
+        // resurrecting a cancelled attention as closed.
+        $updated = DB::table('attentions')
+            ->where('id', $attention->id)
+            ->where('status', Attention::STATUS_IN_PROGRESS)
+            ->update([
+                'status' => Attention::STATUS_CLOSED,
+                'closed_at' => now(),
+            ]);
+
+        if ($updated === 0) {
+            abort(409, 'La atención fue cancelada o ya no está en progreso.');
+        }
 
         return redirect()->route('admin.attentions.show', $attention);
     }
@@ -77,10 +88,20 @@ class AttentionWorkflowController extends Controller
             ]);
         }
 
-        $attention->update([
-            'status' => 'paid',
-            'paid_at' => now(),
-        ]);
+        // W4 atomic guard: same race protection as close() — the conditional
+        // UPDATE only flips a row that is still 'closed'; anything else
+        // (cancelled, already paid) yields 0 rows -> 409.
+        $updated = DB::table('attentions')
+            ->where('id', $attention->id)
+            ->where('status', Attention::STATUS_CLOSED)
+            ->update([
+                'status' => Attention::STATUS_PAID,
+                'paid_at' => now(),
+            ]);
+
+        if ($updated === 0) {
+            abort(409, 'La atención fue cancelada o ya no está cerrada.');
+        }
 
         return redirect()->route('admin.attentions.show', $attention);
     }

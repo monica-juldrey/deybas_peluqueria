@@ -8,6 +8,7 @@ use App\Services\AttentionServiceCalculator;
 use App\Services\SchedulingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AttentionWorkflowController extends Controller
 {
@@ -78,10 +79,26 @@ class AttentionWorkflowController extends Controller
 
         $this->calculator->recalculateAttentionTotals($attention);
 
-        $attention->update([
-            'status' => 'closed',
-            'closed_at' => now(),
-        ]);
+        // W4 atomic guard: the conditional UPDATE re-checks both the status AND
+        // the employee scope (attention_services.employee_id) so a racing cancel
+        // or a reassignment cannot be resurrected as closed by this employee.
+        $updated = DB::table('attentions')
+            ->where('id', $attention->id)
+            ->where('status', Attention::STATUS_IN_PROGRESS)
+            ->whereExists(function ($query) use ($employeeId) {
+                $query->selectRaw('1')
+                    ->from('attention_services')
+                    ->whereColumn('attention_services.attention_id', 'attentions.id')
+                    ->where('attention_services.employee_id', $employeeId);
+            })
+            ->update([
+                'status' => Attention::STATUS_CLOSED,
+                'closed_at' => now(),
+            ]);
+
+        if ($updated === 0) {
+            abort(409, 'La atención fue cancelada o ya no está en progreso.');
+        }
 
         return redirect()->route('employee.attentions.show', $attention);
     }
