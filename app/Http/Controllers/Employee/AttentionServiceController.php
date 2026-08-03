@@ -20,11 +20,13 @@ class AttentionServiceController extends Controller
 
     public function update(Request $request, Attention $attention, AttentionService $attentionService): RedirectResponse
     {
+        // Scope authorization first: an unassigned employee probing a
+        // cancelled attention gets 403 (no state disclosure), not a 422.
+        $this->authorizeEmployee($request, $attentionService);
+
         if ($attention->status === Attention::STATUS_CANCELLED) {
             abort(422, 'No se pueden modificar servicios de una atención cancelada.');
         }
-
-        $this->authorizeEmployee($request, $attentionService);
 
         $validated = $request->validate([
             'final_price' => ['required', 'numeric', 'min:0'],
@@ -52,11 +54,11 @@ class AttentionServiceController extends Controller
 
     public function storeAdditive(Request $request, Attention $attention, AttentionService $attentionService): RedirectResponse
     {
+        $this->authorizeEmployee($request, $attentionService);
+
         if ($attention->status === Attention::STATUS_CANCELLED) {
             abort(422, 'No se pueden modificar servicios de una atención cancelada.');
         }
-
-        $this->authorizeEmployee($request, $attentionService);
 
         $validated = $request->validate([
             'additive_id' => ['required', 'exists:additives,id'],
@@ -72,11 +74,11 @@ class AttentionServiceController extends Controller
 
     public function destroyAdditive(Request $request, Attention $attention, AttentionService $attentionService, AttentionServiceAdditive $additive): RedirectResponse
     {
+        $this->authorizeEmployee($request, $attentionService);
+
         if ($attention->status === Attention::STATUS_CANCELLED) {
             abort(422, 'No se pueden modificar servicios de una atención cancelada.');
         }
-
-        $this->authorizeEmployee($request, $attentionService);
 
         $additive->delete();
 
@@ -87,11 +89,11 @@ class AttentionServiceController extends Controller
 
     public function storeDiscount(Request $request, Attention $attention, AttentionService $attentionService): RedirectResponse
     {
+        $this->authorizeEmployee($request, $attentionService);
+
         if ($attention->status === Attention::STATUS_CANCELLED) {
             abort(422, 'No se pueden modificar servicios de una atención cancelada.');
         }
-
-        $this->authorizeEmployee($request, $attentionService);
 
         $validated = $request->validate([
             'discount_id' => ['required', 'exists:discounts,id'],
@@ -108,11 +110,11 @@ class AttentionServiceController extends Controller
 
     public function destroyDiscount(Request $request, Attention $attention, AttentionService $attentionService, AttentionServiceDiscount $discount): RedirectResponse
     {
+        $this->authorizeEmployee($request, $attentionService);
+
         if ($attention->status === Attention::STATUS_CANCELLED) {
             abort(422, 'No se pueden modificar servicios de una atención cancelada.');
         }
-
-        $this->authorizeEmployee($request, $attentionService);
 
         $discount->delete();
 
