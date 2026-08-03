@@ -10,6 +10,7 @@ class AttentionServiceCalculator
     public function __construct(
         private SchedulingService $scheduling
     ) {}
+
     public function calculateServiceCommission(AttentionService $attentionService): float
     {
         $subtotal = $attentionService->subtotal;
@@ -39,6 +40,20 @@ class AttentionServiceCalculator
         $this->scheduling->recalculateEndTime($attention);
     }
 
+    /**
+     * Commission reversal for soft-cancellation of closed/paid attentions
+     * (design decision: zeroing commission_amount IS the reversal — no extra
+     * column). commission_rate and the payment history stay untouched; the
+     * service keeps its employee_payment_id stamp.
+     */
+    public function reverseCommissions(Attention $attention): void
+    {
+        foreach ($attention->services as $service) {
+            $service->commission_amount = 0;
+            $service->saveQuietly();
+        }
+    }
+
     public function validateServiceClosing(AttentionService $attentionService): array
     {
         $errors = [];
@@ -48,8 +63,8 @@ class AttentionServiceCalculator
         }
 
         if (
-            !is_null($attentionService->final_price)
-            && !is_null($attentionService->estimated_price)
+            ! is_null($attentionService->final_price)
+            && ! is_null($attentionService->estimated_price)
             && $attentionService->final_price != $attentionService->estimated_price
             && empty($attentionService->description)
         ) {

@@ -5,15 +5,14 @@ use App\Http\Controllers\Admin\AttentionController;
 use App\Http\Controllers\Admin\AttentionServiceController;
 use App\Http\Controllers\Admin\AttentionWorkflowController;
 use App\Http\Controllers\Admin\ClientController;
+use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DiscountController;
 use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ServiceController;
-use App\Http\Controllers\Admin\DashboardController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
 
@@ -41,6 +40,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('attentions/{attention}/start', [AttentionWorkflowController::class, 'start']);
     Route::post('attentions/{attention}/close', [AttentionWorkflowController::class, 'close']);
     Route::post('attentions/{attention}/pay', [AttentionWorkflowController::class, 'markPaid']);
+
+    Route::post('attentions/{attention}/cancel', [AttentionController::class, 'cancel'])->name('attentions.cancel');
 
     Route::post('attentions/{attention}/payments', [PaymentController::class, 'store']);
     Route::delete('attentions/{attention}/payments/{payment}', [PaymentController::class, 'destroy']);

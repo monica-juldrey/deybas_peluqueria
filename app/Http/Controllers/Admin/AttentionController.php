@@ -3,13 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\CancelAttentionRequest;
 use App\Http\Requests\Admin\StoreAttentionRequest;
+use App\Models\Additive;
 use App\Models\Attention;
-use App\Models\AttentionService;
 use App\Models\Client;
+use App\Models\Discount;
+use App\Models\PaymentMethod;
 use App\Models\Service;
 use App\Models\User;
 use App\Services\AttentionServiceCalculator;
+use App\Services\SchedulingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +32,7 @@ class AttentionController extends Controller
 
         if ($request->filled('year') && $request->filled('month')) {
             $query->whereYear('scheduled_date', $request->year)
-                  ->whereMonth('scheduled_date', $request->month);
+                ->whereMonth('scheduled_date', $request->month);
         }
 
         $attentions = $query->orderBy('scheduled_date')->orderBy('scheduled_time')->get();
@@ -63,7 +67,7 @@ class AttentionController extends Controller
 
             $scheduledEndTime = null;
             if ($request->scheduled_date && $request->scheduled_time) {
-                $scheduling = app(\App\Services\SchedulingService::class);
+                $scheduling = app(SchedulingService::class);
                 $scheduledEndTime = $scheduling->calculateEndTime($request->scheduled_time, $totalMinutes);
             }
 
@@ -77,7 +81,7 @@ class AttentionController extends Controller
             ]);
 
             foreach ($request->services as $serviceData) {
-                $duration = $serviceData['duration_minutes'] ?? \App\Models\Service::find($serviceData['service_id'])?->duration_minutes ?? 60;
+                $duration = $serviceData['duration_minutes'] ?? Service::find($serviceData['service_id'])?->duration_minutes ?? 60;
 
                 $attention->services()->create([
                     'service_id' => $serviceData['service_id'],
@@ -109,9 +113,9 @@ class AttentionController extends Controller
             'attention' => $attention,
             'services' => Service::where('is_active', true)->orderBy('name')->get(),
             'employees' => User::where('role', 'employee')->orderBy('name')->get(),
-            'additives' => \App\Models\Additive::where('is_active', true)->orderBy('name')->get(),
-            'discounts' => \App\Models\Discount::where('is_active', true)->orderBy('name')->get(),
-            'paymentMethods' => \App\Models\PaymentMethod::where('is_active', true)->orderBy('name')->get(),
+            'additives' => Additive::where('is_active', true)->orderBy('name')->get(),
+            'discounts' => Discount::where('is_active', true)->orderBy('name')->get(),
+            'paymentMethods' => PaymentMethod::where('is_active', true)->orderBy('name')->get(),
         ]);
     }
 
@@ -150,5 +154,37 @@ class AttentionController extends Controller
         $attention->delete();
 
         return redirect()->route('admin.attentions.index');
+    }
+
+    /**
+     * Auditable soft-cancel (design WARNING 1): the atomic
+     * UPDATE ... WHERE id = ? AND status != 'cancelled' makes the cancel
+     * idempotent under concurrent requests — if a racing request already
+     * cancelled this attention, the UPDATE affects 0 rows and we answer 409
+     * WITHOUT touching the audit trail. Closed/paid cancellations reverse
+     * commissions (zeroed per service); employee_payments history is never
+     * rewritten (refunds out of scope).
+     */
+    public function cancel(CancelAttentionRequest $request, Attention $attention): RedirectResponse
+    {
+        $updated = DB::table('attentions')
+            ->where('id', $attention->id)
+            ->where('status', '!=', Attention::STATUS_CANCELLED)
+            ->update([
+                'status' => Attention::STATUS_CANCELLED,
+                'cancelled_reason' => $request->reason,
+                'cancelled_by_user_id' => $request->user()->id,
+                'cancelled_at' => now(),
+            ]);
+
+        if ($updated === 0) {
+            abort(409, 'La atención ya fue cancelada.');
+        }
+
+        if (in_array($attention->status, [Attention::STATUS_CLOSED, Attention::STATUS_PAID], true)) {
+            $this->calculator->reverseCommissions($attention);
+        }
+
+        return redirect()->route('admin.attentions.show', $attention);
     }
 }
