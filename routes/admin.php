@@ -37,9 +37,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('attentions/{attention}/services/{attentionService}/discounts', [AttentionServiceController::class, 'storeDiscount']);
     Route::delete('attentions/{attention}/services/{attentionService}/discounts/{discount}', [AttentionServiceController::class, 'destroyDiscount']);
 
-    Route::post('attentions/{attention}/start', [AttentionWorkflowController::class, 'start']);
-    Route::post('attentions/{attention}/close', [AttentionWorkflowController::class, 'close']);
-    Route::post('attentions/{attention}/pay', [AttentionWorkflowController::class, 'markPaid']);
+    Route::post('attentions/{attention}/start', [AttentionWorkflowController::class, 'start'])->name('attentions.start');
+    Route::post('attentions/{attention}/close', [AttentionWorkflowController::class, 'close'])->name('attentions.close');
+    Route::post('attentions/{attention}/pay', [AttentionWorkflowController::class, 'markPaid'])->name('attentions.pay');
 
     Route::post('attentions/{attention}/cancel', [AttentionController::class, 'cancel'])->name('attentions.cancel');
 

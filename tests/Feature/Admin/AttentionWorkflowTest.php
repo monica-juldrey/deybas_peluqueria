@@ -1,0 +1,222 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Http\Controllers\Admin\AttentionWorkflowController as AdminAttentionWorkflowController;
+use App\Models\Attention;
+use App\Models\Client;
+use App\Models\Payment;
+use App\Models\PaymentMethod;
+use App\Models\Service;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
+
+/**
+ * W4 — success paths and race guards for the newly guarded close/markPaid
+ * transitions (design WARNING 4): close() only flips a row still
+ * 'in_progress', markPaid() only flips a row still 'closed', and the
+ * employee close() additionally requires attention_services.employee_id to
+ * match the acting employee. A racing cancel therefore answers 409 instead of
+ * resurrecting a cancelled attention as closed/paid, and (R1) the close recalc
+ * runs inside the same transaction as the guard so its re-stamped
+ * totals/commissions roll back with the 409.
+ *
+ * BLOCKED BY PREREQUISITE: pdo_sqlite/sqlite3 are not loaded in the CLI PHP
+ * (C:\laragon\bin\php\php-8.3.2), so every DB-backed feature test fails with
+ * "could not find driver (Connection: sqlite)". These tests are written and
+ * correct per the design but cannot execute until the prerequisite is resolved
+ * (enable pdo_sqlite or point phpunit.xml at a MySQL test DB).
+ */
+class AttentionWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function admin(): User
+    {
+        return User::factory()->create(['role' => 'admin']);
+    }
+
+    private function employee(): User
+    {
+        return User::factory()->create(['role' => 'employee']);
+    }
+
+    private function client(): Client
+    {
+        return Client::create(['name' => 'Test Client', 'document' => 'DOC-'.rand(1000, 9999)]);
+    }
+
+    private function service(): Service
+    {
+        return Service::create(['name' => 'Corte', 'base_price' => 50, 'duration_minutes' => 60, 'is_active' => true]);
+    }
+
+    /**
+     * In-progress attention with a dated slot and one finalized service for
+     * the employee — everything close() needs to succeed.
+     *
+     * $finalTotal lets a test stamp a divergent total on the row so a later
+     * assertion can prove the close recalc rolled back (R1) on a 409.
+     */
+    private function inProgressAttention(User $employee, float $finalPrice = 50, ?float $finalTotal = null): Attention
+    {
+        $attention = Attention::create([
+            'client_id' => $this->client()->id,
+            'scheduled_date' => '2026-08-10',
+            'scheduled_time' => '10:00',
+            'scheduled_end_time' => '11:00',
+            'status' => Attention::STATUS_IN_PROGRESS,
+            'final_total' => $finalTotal ?? $finalPrice,
+        ]);
+
+        $attention->services()->create([
+            'service_id' => $this->service()->id,
+            'employee_id' => $employee->id,
+            'estimated_price' => $finalPrice,
+            'final_price' => $finalPrice,
+            'commission_rate' => 50,
+            'commission_amount' => $finalPrice * 0.5,
+            'duration_minutes' => 60,
+        ]);
+
+        return $attention->fresh();
+    }
+
+    /**
+     * Closed attention with a dated slot and one finalized service — the row
+     * state markPaid() expects.
+     */
+    private function closedAttention(User $employee): Attention
+    {
+        $attention = Attention::create([
+            'client_id' => $this->client()->id,
+            'scheduled_date' => '2026-08-10',
+            'scheduled_time' => '10:00',
+            'scheduled_end_time' => '11:00',
+            'status' => Attention::STATUS_CLOSED,
+            'closed_at' => now(),
+            'final_total' => 50,
+        ]);
+
+        $attention->services()->create([
+            'service_id' => $this->service()->id,
+            'employee_id' => $employee->id,
+            'estimated_price' => 50,
+            'final_price' => 50,
+            'commission_rate' => 50,
+            'commission_amount' => 25,
+            'duration_minutes' => 60,
+        ]);
+
+        return $attention->fresh();
+    }
+
+    private function matchingPayment(Attention $attention): Payment
+    {
+        $method = PaymentMethod::create(['name' => 'Efectivo', 'is_active' => true]);
+
+        return Payment::create([
+            'attention_id' => $attention->id,
+            'payment_method_id' => $method->id,
+            'amount' => $attention->final_total,
+        ]);
+    }
+
+    public function test_admin_close_in_progress_attention_with_date_succeeds(): void
+    {
+        $admin = $this->admin();
+        $attention = $this->inProgressAttention($this->employee());
+
+        $response = $this->actingAs($admin)->post(route('admin.attentions.close', $attention->id));
+
+        $response->assertRedirect(route('admin.attentions.show', $attention->id));
+        $closed = $attention->fresh();
+        $this->assertSame(Attention::STATUS_CLOSED, $closed->status);
+        $this->assertNotNull($closed->closed_at);
+    }
+
+    public function test_admin_mark_paid_closed_attention_with_matching_payments_succeeds(): void
+    {
+        $admin = $this->admin();
+        $attention = $this->closedAttention($this->employee());
+        $this->matchingPayment($attention);
+
+        $response = $this->actingAs($admin)->post(route('admin.attentions.pay', $attention->id));
+
+        $response->assertRedirect(route('admin.attentions.show', $attention->id));
+        $paid = $attention->fresh();
+        $this->assertSame(Attention::STATUS_PAID, $paid->status);
+        $this->assertNotNull($paid->paid_at);
+    }
+
+    public function test_employee_close_own_service_in_progress_attention_succeeds(): void
+    {
+        $employee = $this->employee();
+        $attention = $this->inProgressAttention($employee);
+
+        $response = $this->actingAs($employee)->post(route('employee.attentions.close', $attention->id));
+
+        $response->assertRedirect(route('employee.attentions.show', $attention->id));
+        $this->assertSame(Attention::STATUS_CLOSED, $attention->fresh()->status);
+    }
+
+    public function test_employee_close_other_employees_attention_is_forbidden(): void
+    {
+        $employeeA = $this->employee();
+        $employeeB = $this->employee();
+        $attention = $this->inProgressAttention($employeeA);
+
+        $response = $this->actingAs($employeeB)->post(route('employee.attentions.close', $attention->id));
+
+        $response->assertStatus(403);
+        $this->assertSame(Attention::STATUS_IN_PROGRESS, $attention->fresh()->status);
+    }
+
+    public function test_admin_close_racing_cancel_returns_409(): void
+    {
+        // Stale-model race, mirroring the C1 technique: the route-bound model
+        // is loaded before the racing cancel lands, so the status pre-check
+        // passes and only the atomic guard can reject the transition.
+        $attention = $this->inProgressAttention($this->employee(), finalTotal: 99.0);
+
+        DB::table('attentions')->where('id', $attention->id)->update([
+            'status' => Attention::STATUS_CANCELLED,
+        ]);
+
+        try {
+            app(AdminAttentionWorkflowController::class)->close($attention);
+            $this->fail('Expected a 409 HttpException from the close guard');
+        } catch (HttpException $e) {
+            $this->assertSame(409, $e->getStatusCode());
+        }
+
+        $row = $attention->fresh();
+        $this->assertSame(Attention::STATUS_CANCELLED, $row->status);
+        // R1: the close recalc ran inside the guard's transaction, so its
+        // re-stamped totals rolled back with the 409 — the divergent 99.00
+        // stamped by the fixture is still there.
+        $this->assertSame(99.0, (float) $row->final_total);
+    }
+
+    public function test_admin_mark_paid_racing_cancel_returns_409(): void
+    {
+        $attention = $this->closedAttention($this->employee());
+        $this->matchingPayment($attention);
+
+        DB::table('attentions')->where('id', $attention->id)->update([
+            'status' => Attention::STATUS_CANCELLED,
+        ]);
+
+        try {
+            app(AdminAttentionWorkflowController::class)->markPaid($attention);
+            $this->fail('Expected a 409 HttpException from the markPaid guard');
+        } catch (HttpException $e) {
+            $this->assertSame(409, $e->getStatusCode());
+        }
+
+        $this->assertSame(Attention::STATUS_CANCELLED, $attention->fresh()->status);
+    }
+}
