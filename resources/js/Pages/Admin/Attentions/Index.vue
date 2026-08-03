@@ -35,7 +35,11 @@ const statusColors = {
 const confirmDelete = ref(false);
 const attentionToDelete = ref(null);
 const selectedService = ref(null);
-const gridDate = ref(new Date().toISOString().substring(0, 10));
+const gridDate = ref(localDateString(new Date()));
+
+function localDateString(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 function openDeleteModal(attention) {
     attentionToDelete.value = attention;
@@ -58,6 +62,14 @@ function formatDateShort(dateStr) {
     if (!dateStr) return '—';
     const d = new Date(dateStr.substring(0, 10) + 'T12:00:00');
     return d.toLocaleDateString('es-CO');
+}
+
+function formatTime(time) {
+    if (!time) return '';
+    const [h, m] = time.substring(0, 5).split(':').map(Number);
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 || 12;
+    return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
 }
 
 function employeeNames(attention) {
@@ -88,13 +100,13 @@ function handleCreateForDate(payload) {
 function prevDay() {
     const d = new Date(gridDate.value + 'T12:00:00');
     d.setDate(d.getDate() - 1);
-    gridDate.value = d.toISOString().substring(0, 10);
+    gridDate.value = localDateString(d);
 }
 
 function nextDay() {
     const d = new Date(gridDate.value + 'T12:00:00');
     d.setDate(d.getDate() + 1);
-    gridDate.value = d.toISOString().substring(0, 10);
+    gridDate.value = localDateString(d);
 }
 
 function handleCreateSlot(payload) {
@@ -176,7 +188,7 @@ function handleCreateSlot(payload) {
                                 <tr v-for="attention in attentions" :key="attention.id">
                                     <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-900">
                                         {{ formatDateShort(attention.scheduled_date) }}
-                                        <span v-if="attention.scheduled_time" class="text-gray-500 ml-1">{{ attention.scheduled_time.substring(0, 5) }}</span>
+                                        <span v-if="attention.scheduled_time" class="text-gray-500 ml-1">{{ formatTime(attention.scheduled_time) }}</span>
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-900">
                                         {{ attention.client?.name || '—' }}

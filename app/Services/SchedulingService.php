@@ -15,7 +15,29 @@ class SchedulingService
         string $endTime,
         ?int $excludeAttentionId = null
     ): bool {
-        $query = AttentionService::where('employee_id', $employeeId)
+        return $this->findConflict($employeeId, $date, $startTime, $endTime, $excludeAttentionId) !== null;
+    }
+
+    /**
+     * Returns the first attention service of the employee whose time range
+     * overlaps the given window, or null when the slot is free.
+     */
+    public function findConflict(
+        int $employeeId,
+        string $date,
+        string $startTime,
+        string $endTime,
+        ?int $excludeAttentionId = null
+    ): ?AttentionService {
+        $newStart = $this->toMinutes($startTime);
+        $newEnd = $this->toMinutes($endTime);
+
+        if ($newStart === null || $newEnd === null) {
+            return null;
+        }
+
+        return AttentionService::with('attention')
+            ->where('employee_id', $employeeId)
             ->whereHas('attention', function ($q) use ($date, $excludeAttentionId) {
                 $q->whereDate('scheduled_date', $date)
                     ->whereNotIn('status', ['paid']);
@@ -23,20 +45,37 @@ class SchedulingService
                     $q->where('attentions.id', '!=', $excludeAttentionId);
                 }
             })
-            ->whereNotNull('duration_minutes');
+            ->whereNotNull('duration_minutes')
+            ->get()
+            ->first(function (AttentionService $as) use ($newStart, $newEnd) {
+                $existingStart = $this->toMinutes($as->attention->scheduled_time);
+                $existingEnd = $this->toMinutes($as->attention->scheduled_end_time);
 
-        $conflicts = $query->get()->filter(function ($as) use ($startTime, $endTime) {
-            $existingStart = $as->attention->scheduled_time;
-            $existingEnd = $as->attention->scheduled_end_time;
+                if ($existingStart === null || $existingEnd === null) {
+                    return false;
+                }
 
-            if (!$existingStart || !$existingEnd) {
-                return false;
-            }
+                return $newStart < $existingEnd && $newEnd > $existingStart;
+            });
+    }
 
-            return $startTime < $existingEnd && $endTime > $existingStart;
-        });
+    /**
+     * Normalizes a time to minutes since midnight so that raw DB strings
+     * ("12:00:00"), request values ("19:30") and Carbon casts all compare alike.
+     */
+    private function toMinutes(mixed $time): ?int
+    {
+        if (blank($time)) {
+            return null;
+        }
 
-        return $conflicts->isNotEmpty();
+        $formatted = $time instanceof \DateTimeInterface
+            ? $time->format('H:i')
+            : (string) $time;
+
+        [$hours, $minutes] = array_pad(explode(':', $formatted), 2, 0);
+
+        return ((int) $hours * 60) + (int) $minutes;
     }
 
     public function calculateEndTime(string $scheduledTime, int $totalDurationMinutes): string

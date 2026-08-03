@@ -31,7 +31,7 @@ function timeToMinutes(t) {
 }
 
 function minutesToSlotIndex(minutes) {
-    return Math.floor(minutes / SLOT_MINUTES);
+    return Math.floor((minutes - timeToMinutes(timeSlots.value[0])) / SLOT_MINUTES);
 }
 
 const grid = computed(() => {
@@ -53,13 +53,15 @@ const grid = computed(() => {
             : null;
 
         const startMinutes = timeToMinutes(startTime);
-        const startSlot = minutesToSlotIndex(startMinutes);
 
         let spanSlots = 1;
         if (endTime) {
             const endMinutes = timeToMinutes(endTime);
             spanSlots = Math.max(1, Math.ceil((endMinutes - startMinutes) / SLOT_MINUTES));
         }
+
+        const startSlot = minutesToSlotIndex(startMinutes);
+        spanSlots = Math.min(spanSlots, timeSlots.value.length - startSlot);
 
         const serviceName = attention.services?.[0]?.service?.name || 'Servicio';
         const clientName = attention.client?.name || 'Cliente';
@@ -97,7 +99,10 @@ const statusColors = {
 
 function formatTime(time) {
     if (!time) return '';
-    return time.substring(0, 5);
+    const [h, m] = time.substring(0, 5).split(':').map(Number);
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 || 12;
+    return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
 }
 </script>
 
@@ -133,7 +138,7 @@ function formatTime(time) {
                 <tbody>
                     <tr v-for="(slot, slotIndex) in timeSlots" :key="slot">
                         <td class="sticky left-0 z-10 bg-gray-50 border-r border-b border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-500 whitespace-nowrap">
-                            {{ slot }}
+                            {{ formatTime(slot) }}
                         </td>
                         <td v-for="emp in employees" :key="emp.id"
                             v-show="!grid[emp.id]?.[slotIndex]?.continues"

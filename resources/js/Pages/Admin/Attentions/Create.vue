@@ -98,6 +98,7 @@ onMounted(() => {
 
                         <div class="mb-6">
                             <InputLabel value="Servicios" />
+                            <InputError :message="form.errors.services" class="mt-2" />
                             <div v-for="(service, index) in form.services" :key="index" class="mt-3 flex flex-wrap items-end gap-3 rounded-lg border p-4">
                                 <div class="flex-1 min-w-[200px]">
                                     <SearchableSelect
@@ -106,6 +107,7 @@ onMounted(() => {
                                         :label="'Servicio ' + (index + 1)"
                                         placeholder="Seleccionar..."
                                         searchPlaceholder="Buscar servicio..."
+                                        :error="form.errors['services.' + index + '.service_id']"
                                         @update:modelValue="onServiceChange(index)"
                                     />
                                 </div>
@@ -116,15 +118,18 @@ onMounted(() => {
                                         label="Empleado *"
                                         placeholder="Seleccionar..."
                                         searchPlaceholder="Buscar empleado..."
+                                        :error="form.errors['services.' + index + '.employee_id']"
                                     />
                                 </div>
                                 <div class="w-40">
                                     <InputLabel value="Precio Estimado *" />
                                     <TextInput v-model="service.estimated_price" type="number" step="0.01" min="0" class="mt-1 block w-full" />
+                                    <InputError :message="form.errors['services.' + index + '.estimated_price']" class="mt-2" />
                                 </div>
                                 <div class="w-32">
                                     <InputLabel value="Duración (min)" />
                                     <TextInput v-model="service.duration_minutes" type="number" step="5" min="5" class="mt-1 block w-full" />
+                                    <InputError :message="form.errors['services.' + index + '.duration_minutes']" class="mt-2" />
                                 </div>
                                 <button v-if="form.services.length > 1" type="button" @click="removeService(index)" class="mb-1 text-red-600 hover:text-red-900 text-sm">Quitar</button>
                             </div>

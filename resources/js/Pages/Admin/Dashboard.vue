@@ -20,7 +20,13 @@ const statusColors = {
 
 function fmt(val) { return '$' + Number(val || 0).toLocaleString('es-CO'); }
 
-function formatTime(time) { return time ? time.substring(0, 5) : '—'; }
+function formatTime(time) {
+    if (!time) return '—';
+    const [h, m] = time.substring(0, 5).split(':').map(Number);
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 || 12;
+    return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
+}
 
 const maxRevenue = computed(() => {
     return Math.max(...props.dailyRevenue.map(d => Number(d.total)), 1);

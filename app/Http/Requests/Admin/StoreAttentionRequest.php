@@ -44,12 +44,24 @@ class StoreAttentionRequest extends FormRequest
             $endTime = $scheduling->calculateEndTime($this->scheduled_time, $totalMinutes);
 
             $employeeIds = collect($this->services)->pluck('employee_id')->unique();
+            $excludeAttentionId = $this->route('attention')?->id;
 
             foreach ($employeeIds as $employeeId) {
-                if ($scheduling->hasOverlap($employeeId, $this->scheduled_date, $this->scheduled_time, $endTime)) {
+                $conflict = $scheduling->findConflict(
+                    $employeeId,
+                    $this->scheduled_date,
+                    $this->scheduled_time,
+                    $endTime,
+                    $excludeAttentionId
+                );
+
+                if ($conflict) {
                     $employeeName = \App\Models\User::find($employeeId)?->name ?? "Empleado #{$employeeId}";
+                    $from = \Illuminate\Support\Carbon::parse($conflict->attention->scheduled_time)->format('h:i A');
+                    $to = \Illuminate\Support\Carbon::parse($conflict->attention->scheduled_end_time)->format('h:i A');
+
                     throw ValidationException::withMessages([
-                        'services' => "El empleado {$employeeName} ya tiene una atención programada en ese horario.",
+                        'services' => "El empleado {$employeeName} ya tiene una atención programada de {$from} a {$to}.",
                     ]);
                 }
             }

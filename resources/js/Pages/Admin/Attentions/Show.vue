@@ -7,7 +7,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import Modal from '@/Components/Modal.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
 
 const props = defineProps({
@@ -27,6 +27,22 @@ const discountOptions = computed(() => props.discounts.map(d => ({ value: d.id, 
 
 const statusLabels = { reserved: 'Reservada', in_progress: 'En Atención', closed: 'Cerrada', paid: 'Pagada' };
 const statusColors = { reserved: 'bg-yellow-100 text-yellow-800', in_progress: 'bg-blue-100 text-blue-800', closed: 'bg-orange-100 text-orange-800', paid: 'bg-green-100 text-green-800' };
+
+// Returns to the calendar on the month this attention belongs to.
+// The date is sliced from the raw ISO string instead of parsed as a Date,
+// because `new Date('2026-07-01T00:00:00Z')` shifts to June in UTC-negative
+// timezones and would open the wrong month.
+const calendarUrl = computed(() => {
+    const rawDate = props.attention.scheduled_date;
+
+    if (!rawDate) {
+        return route('admin.attentions.index');
+    }
+
+    const [year, month] = rawDate.slice(0, 7).split('-');
+
+    return route('admin.attentions.index', { year: Number(year), month: Number(month) });
+});
 
 const showAddService = ref(false);
 const showAddPayment = ref(false);
@@ -125,9 +141,14 @@ function deleteService(asId) {
                 <h2 class="text-xl font-semibold leading-tight text-gray-800">
                     Atención #{{ attention.id }} — {{ attention.client?.name }}
                 </h2>
-                <span :class="['inline-flex items-center rounded-full px-3 py-1 text-sm font-medium', statusColors[attention.status]]">
-                    {{ statusLabels[attention.status] }}
-                </span>
+                <div class="flex items-center gap-3">
+                    <span :class="['inline-flex items-center rounded-full px-3 py-1 text-sm font-medium', statusColors[attention.status]]">
+                        {{ statusLabels[attention.status] }}
+                    </span>
+                    <Link :href="calendarUrl">
+                        <SecondaryButton>Volver al Calendario</SecondaryButton>
+                    </Link>
+                </div>
             </div>
         </template>
 

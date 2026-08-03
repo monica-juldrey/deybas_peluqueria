@@ -30,7 +30,10 @@ function formatDate(dateStr) {
 
 function formatTime(time) {
     if (!time) return '';
-    return time.substring(0, 5);
+    const [h, m] = time.substring(0, 5).split(':').map(Number);
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 || 12;
+    return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
 }
 
 function goToAttention() {
