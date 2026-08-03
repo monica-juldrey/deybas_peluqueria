@@ -171,6 +171,21 @@ class AttentionController extends Controller
     public function cancel(CancelAttentionRequest $request, Attention $attention): RedirectResponse
     {
         DB::transaction(function () use ($request, $attention) {
+            // R3/R1: read the CURRENT row state inside the transaction instead
+            // of trusting the route-bound model — a racing close() can leave
+            // $attention->status stale, and the commission reversal must be
+            // decided against the state the guarded UPDATE just validated.
+            // SELECT ... FOR UPDATE locks the row so the decision is atomic
+            // with the status change (no-op on SQLite).
+            $fresh = DB::table('attentions')
+                ->where('id', $attention->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $fresh) {
+                abort(404);
+            }
+
             $updated = DB::table('attentions')
                 ->where('id', $attention->id)
                 ->where('status', '!=', Attention::STATUS_CANCELLED)
@@ -185,7 +200,7 @@ class AttentionController extends Controller
                 abort(409, 'La atención ya fue cancelada.');
             }
 
-            if (in_array($attention->status, [Attention::STATUS_CLOSED, Attention::STATUS_PAID], true)) {
+            if (in_array($fresh->status, [Attention::STATUS_CLOSED, Attention::STATUS_PAID], true)) {
                 $this->calculator->reverseCommissions($attention);
             }
         });
