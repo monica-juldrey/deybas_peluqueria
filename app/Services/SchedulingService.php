@@ -46,6 +46,14 @@ class SchedulingService
                 }
             })
             ->whereNotNull('duration_minutes')
+            // S3: with several overlapping windows the reported conflict must
+            // not depend on scan order — earliest start wins, ties broken by
+            // insertion id, so the conflict message is deterministic.
+            ->orderBy(
+                Attention::select('scheduled_time')
+                    ->whereColumn('attentions.id', 'attention_services.attention_id')
+            )
+            ->orderBy('id')
             ->get()
             ->first(function (AttentionService $as) use ($newStart, $newEnd) {
                 $existingStart = $this->toMinutes($as->attention->scheduled_time);
