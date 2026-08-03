@@ -132,10 +132,12 @@ class AttentionCancellationTest extends TestCase
             'cancelled_at' => now()->subHour(),
         ]);
 
-        $response = $this->actingAs($admin)->post(
-            route('admin.attentions.cancel', $attention->id),
-            ['reason' => 'Segunda cancelación']
-        )->withHeaders(['Accept' => 'application/json']);
+        // withHeaders() lives on the MakesHttpRequests trait and must be
+        // chained BEFORE ->post(); on the resulting TestResponse it would throw
+        // "Call to undefined method Symfony\Component\HttpFoundation\Response::withHeaders()".
+        $response = $this->actingAs($admin)
+            ->withHeaders(['Accept' => 'application/json'])
+            ->post(route('admin.attentions.cancel', $attention->id), ['reason' => 'Segunda cancelación']);
 
         $response->assertStatus(422);
         $fresh = $attention->fresh();
