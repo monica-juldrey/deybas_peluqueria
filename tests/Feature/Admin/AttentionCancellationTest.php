@@ -20,13 +20,8 @@ use Tests\TestCase;
 /**
  * Soft-cancellation flow (design section "Controllers & Routes" — AttentionController::cancel).
  *
- * BLOCKED BY PREREQUISITE: pdo_sqlite/sqlite3 are not loaded in the CLI PHP
- * (C:\laragon\bin\php\php-8.3.2), so every DB-backed feature test fails with
- * "could not find driver (Connection: sqlite)". These tests are written and
- * correct per the design (sdd/operations-payroll-loans, observation #23) but
- * cannot execute until the prerequisite is resolved (enable pdo_sqlite or point
- * phpunit.xml at a MySQL test DB). The apply-progress evidence table marks these
- * as Blocked (infra), NOT failed.
+ * Runs against the MySQL/MariaDB test database configured in phpunit.xml, so the
+ * row locking and FK behaviour exercised here match production.
  */
 class AttentionCancellationTest extends TestCase
 {

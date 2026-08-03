@@ -14,6 +14,7 @@ import { ref } from 'vue';
 const props = defineProps({
     attentions: Array,
     employees: Array,
+    blocks: { type: Array, default: () => [] },
     calendarYear: Number,
     calendarMonth: Number,
 });
@@ -173,6 +174,7 @@ function handleCreateSlot(payload) {
                 <div v-if="activeTab === 'calendar'">
                     <MonthlyCalendar
                         :attentions="attentions"
+                        :employees="employees"
                         :year="calendarYear"
                         :month="calendarMonth"
                         @prev-month="prevMonth"
@@ -187,6 +189,7 @@ function handleCreateSlot(payload) {
                     <DailyScheduleGrid
                         :attentions="attentions"
                         :employees="employees"
+                        :blocks="blocks"
                         :date="gridDate"
                         @prev-day="prevDay"
                         @next-day="nextDay"

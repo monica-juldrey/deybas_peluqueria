@@ -5,6 +5,7 @@ const props = defineProps({
     attentions: { type: Array, required: true },
     employees: { type: Array, required: true },
     date: { type: String, required: true },
+    blocks: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['prev-day', 'next-day', 'select-service', 'create-slot']);
@@ -94,6 +95,50 @@ const grid = computed(() => {
     return result;
 });
 
+/**
+ * Blocked slots for the displayed day, keyed by employee. Mirrors BlockService:
+ * a block with no time window covers the whole day, and a window on a multi-day
+ * block applies to each day in the range.
+ */
+const blockedByEmployee = computed(() => {
+    const result = {};
+
+    for (const block of props.blocks) {
+        const from = (block.date_from || '').substring(0, 10);
+        const to = (block.date_to || '').substring(0, 10);
+        if (!from || !to) continue;
+        if (props.date < from || props.date > to) continue;
+
+        const empId = block.employee_id;
+        if (!result[empId]) result[empId] = [];
+
+        const fullDay = !block.start_time || !block.end_time;
+
+        result[empId].push({
+            fullDay,
+            start: fullDay ? null : timeToMinutes(block.start_time.substring(0, 5)),
+            end: fullDay ? null : timeToMinutes(block.end_time.substring(0, 5)),
+            reason: block.reason,
+        });
+    }
+
+    return result;
+});
+
+function blockAt(employeeId, slot) {
+    const blocks = blockedByEmployee.value[employeeId];
+    if (!blocks) return null;
+
+    const slotStart = timeToMinutes(slot);
+    const slotEnd = slotStart + SLOT_MINUTES;
+
+    return blocks.find(
+        // Exclusive boundaries, same rule as the backend: a block starting at
+        // 14:00 does not shade the slot that ends at 14:00.
+        (b) => b.fullDay || (slotStart < b.end && slotEnd > b.start)
+    ) || null;
+}
+
 const statusColors = {
     reserved: 'bg-yellow-100 text-yellow-800 border-yellow-300',
     in_progress: 'bg-blue-100 text-blue-800 border-blue-300',
@@ -136,7 +181,11 @@ function formatTime(time) {
                         </th>
                         <th v-for="emp in employees" :key="emp.id"
                             class="border-r border-b border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 bg-gray-50 min-w-[160px] text-center">
-                            {{ emp.name }}
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="inline-block h-2.5 w-2.5 rounded-full ring-1 ring-gray-300"
+                                    :style="{ backgroundColor: emp.display_color }" />
+                                {{ emp.name }}
+                            </span>
                         </th>
                     </tr>
                 </thead>
@@ -150,17 +199,36 @@ function formatTime(time) {
                             :rowspan="grid[emp.id]?.[slotIndex]?.spanSlots || 1"
                             class="border-r border-b border-gray-200 px-1 py-1 align-top"
                             :class="!grid[emp.id]?.[slotIndex] || grid[emp.id]?.[slotIndex]?.continues ? '' : (grid[emp.id]?.[slotIndex]?.spanSlots > 1 ? '' : 'hover:bg-gray-50 cursor-pointer')"
-                            @click="grid[emp.id]?.[slotIndex] && !grid[emp.id]?.[slotIndex]?.continues ? null : emit('create-slot', { date, time: slot, employeeId: emp.id })">
+                            @click="(grid[emp.id]?.[slotIndex] && !grid[emp.id]?.[slotIndex]?.continues) || blockAt(emp.id, slot) ? null : emit('create-slot', { date, time: slot, employeeId: emp.id })">
                             <div v-if="grid[emp.id]?.[slotIndex] && !grid[emp.id]?.[slotIndex]?.continues"
                                 @click.stop="emit('select-service', grid[emp.id][slotIndex])"
-                                class="text-xs rounded px-1.5 py-1 border hover:opacity-80 transition"
+                                class="text-xs rounded px-1.5 py-1 border border-l-4 hover:opacity-80 transition"
                                 :class="[statusColors[grid[emp.id][slotIndex].status] || 'bg-gray-100 text-gray-800 border-gray-300',
                                          grid[emp.id][slotIndex].spanSlots > 1 ? 'h-full' : '']"
-                                :style="grid[emp.id][slotIndex].spanSlots > 1 ? `min-height: ${(grid[emp.id][slotIndex].spanSlots) * 32 - 8}px` : ''"
+                                :style="{
+                                    /* Inline, not a Tailwind class: the colour is per-employee
+                                       runtime data and the JIT compiler cannot emit dynamic
+                                       classes. Status stays as the fill, employee as the border. */
+                                    borderColor: emp.display_color,
+                                    minHeight: grid[emp.id][slotIndex].spanSlots > 1
+                                        ? `${grid[emp.id][slotIndex].spanSlots * 32 - 8}px`
+                                        : null,
+                                }"
                                 :title="grid[emp.id][slotIndex].clientName + ' — ' + grid[emp.id][slotIndex].serviceName">
                                 <span class="font-semibold">{{ grid[emp.id][slotIndex].serviceName }}</span>
                                 <span class="block text-[10px] opacity-75">{{ grid[emp.id][slotIndex].clientName }}</span>
                                 <span class="block text-[10px] opacity-60">{{ formatTime(grid[emp.id][slotIndex].scheduledTime) }} · {{ grid[emp.id][slotIndex].spanSlots * 30 }} min</span>
+                            </div>
+                            <!-- Blocked and free: shaded, not clickable. The admin
+                                 sees why the slot is unavailable here instead of
+                                 hitting a validation error after filling the form. -->
+                            <div v-else-if="!grid[emp.id]?.[slotIndex] && blockAt(emp.id, slot)"
+                                class="h-full min-h-[32px] flex items-center justify-center rounded bg-gray-200/70 cursor-not-allowed"
+                                :style="{
+                                    backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 4px, rgba(107,114,128,0.25) 4px, rgba(107,114,128,0.25) 8px)',
+                                }"
+                                :title="`Bloqueado: ${blockAt(emp.id, slot).reason}`">
+                                <span class="text-[10px] font-medium text-gray-500">✕</span>
                             </div>
                             <div v-else-if="!grid[emp.id]?.[slotIndex]"
                                 class="h-full min-h-[32px] flex items-center justify-center hover:bg-gray-50 cursor-pointer"

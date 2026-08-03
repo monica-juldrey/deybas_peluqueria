@@ -27,11 +27,7 @@ use Tests\TestCase;
  * inside the same transaction (lock order attentions -> attention_services,
  * matching cancel(), to avoid ABBA) — on a 409 the recalc never runs at all.
  *
- * BLOCKED BY PREREQUISITE: pdo_sqlite/sqlite3 are not loaded in the CLI PHP
- * (C:\laragon\bin\php\php-8.3.2), so every DB-backed feature test fails with
- * "could not find driver (Connection: sqlite)". These tests are written and
- * correct per the design but cannot execute until the prerequisite is resolved
- * (enable pdo_sqlite or point phpunit.xml at a MySQL test DB).
+ * Runs against the MySQL/MariaDB test database configured in phpunit.xml.
  */
 class AttentionWorkflowTest extends TestCase
 {

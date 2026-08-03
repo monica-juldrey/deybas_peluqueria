@@ -15,10 +15,7 @@ use Tests\TestCase;
  * policy): ONLY status 'cancelled' frees a slot. Every other status (reserved,
  * in_progress, closed, paid) occupies the time window for conflict checks.
  *
- * BLOCKED BY PREREQUISITE: pdo_sqlite/sqlite3 are not loaded in the CLI PHP
- * (C:\laragon\bin\php\php-8.3.2), so every DB-backed feature test fails with
- * "could not find driver (Connection: sqlite)". These tests are written and
- * correct per the design but cannot execute until the prerequisite is resolved.
+ * Runs against the MySQL/MariaDB test database configured in phpunit.xml.
  */
 class AttentionSchedulingTest extends TestCase
 {

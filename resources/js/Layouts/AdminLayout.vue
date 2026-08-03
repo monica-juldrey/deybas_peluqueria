@@ -49,6 +49,30 @@ const showingNavigationDropdown = ref(false);
                                     Empleados
                                 </NavLink>
                                 <NavLink
+                                    :href="route('admin.employee-blocks.index')"
+                                    :active="route().current('admin.employee-blocks.*')"
+                                >
+                                    Bloqueos
+                                </NavLink>
+                                <NavLink
+                                    :href="route('admin.employee-loans.index')"
+                                    :active="route().current('admin.employee-loans.*')"
+                                >
+                                    Préstamos
+                                </NavLink>
+                                <NavLink
+                                    :href="route('admin.payroll.index')"
+                                    :active="route().current('admin.payroll.*')"
+                                >
+                                    Quincena
+                                </NavLink>
+                                <NavLink
+                                    :href="route('admin.reports.billing')"
+                                    :active="route().current('admin.reports.*')"
+                                >
+                                    Reportes
+                                </NavLink>
+                                <NavLink
                                     :href="route('admin.services.index')"
                                     :active="route().current('admin.services.*')"
                                 >
@@ -154,6 +178,30 @@ const showingNavigationDropdown = ref(false);
                             :active="route().current('admin.clients.*')"
                         >
                             Clientes
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            :href="route('admin.employee-blocks.index')"
+                            :active="route().current('admin.employee-blocks.*')"
+                        >
+                            Bloqueos
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            :href="route('admin.employee-loans.index')"
+                            :active="route().current('admin.employee-loans.*')"
+                        >
+                            Préstamos
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            :href="route('admin.payroll.index')"
+                            :active="route().current('admin.payroll.*')"
+                        >
+                            Quincena
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            :href="route('admin.reports.billing')"
+                            :active="route().current('admin.reports.*')"
+                        >
+                            Reportes
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             :href="route('admin.employees.index')"

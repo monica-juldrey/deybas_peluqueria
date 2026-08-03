@@ -9,6 +9,7 @@ use App\Models\Additive;
 use App\Models\Attention;
 use App\Models\Client;
 use App\Models\Discount;
+use App\Models\EmployeeBlock;
 use App\Models\PaymentMethod;
 use App\Models\Service;
 use App\Models\User;
@@ -16,6 +17,7 @@ use App\Services\AttentionServiceCalculator;
 use App\Services\SchedulingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -39,11 +41,21 @@ class AttentionController extends Controller
 
         $employees = User::where('role', 'employee')->orderBy('name')->get();
 
+        $year = (int) $request->query('year', now()->year);
+        $month = (int) $request->query('month', now()->month);
+
         return Inertia::render('Admin/Attentions/Index', [
             'attentions' => $attentions,
             'employees' => $employees,
-            'calendarYear' => (int) $request->query('year', now()->year),
-            'calendarMonth' => (int) $request->query('month', now()->month),
+            // Only active blocks touching the displayed month: the grid shades
+            // the affected slots so an admin sees why a slot is unavailable
+            // instead of discovering it as a validation error on submit.
+            'blocks' => EmployeeBlock::active()
+                ->whereDate('date_from', '<=', Carbon::create($year, $month)->endOfMonth()->format('Y-m-d'))
+                ->whereDate('date_to', '>=', Carbon::create($year, $month)->startOfMonth()->format('Y-m-d'))
+                ->get(),
+            'calendarYear' => $year,
+            'calendarMonth' => $month,
         ]);
     }
 

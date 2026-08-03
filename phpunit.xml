@@ -23,8 +23,16 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
+        <!--
+            Tests run against a real MySQL/MariaDB database, not SQLite in memory.
+            The payroll settlement relies on engine-specific behaviour that SQLite
+            cannot reproduce: row locking (SELECT ... FOR UPDATE), foreign key
+            RESTRICT violations (1451/1452) and the deadlock / lock-wait-timeout
+            error codes (1213/1205) that PayrollService translates into a friendly
+            409. Passing on SQLite would prove nothing about production.
+        -->
+        <env name="DB_CONNECTION" value="mysql"/>
+        <env name="DB_DATABASE" value="deybas_peluqueria_testing"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>

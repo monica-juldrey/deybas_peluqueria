@@ -5,6 +5,9 @@ const props = defineProps({
     attentions: { type: Array, required: true },
     year: { type: Number, required: true },
     month: { type: Number, required: true },
+    // Drives the colour legend. Optional so the component keeps working for any
+    // caller that has no employee list at hand.
+    employees: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['prev-month', 'next-month', 'select-service', 'create-for-date']);
@@ -68,6 +71,10 @@ const calendarDays = computed(() => {
 const attentionsByDate = computed(() => {
     const map = {};
     for (const attention of props.attentions) {
+        // A cancelled attention no longer occupies its slot, so it must not
+        // clutter the day it was booked for — same rule DailyScheduleGrid
+        // applies. The list tab still shows it with its 'Cancelada' status.
+        if (attention.status === 'cancelled') continue;
         if (!attention.scheduled_date) continue;
         const dateKey = attention.scheduled_date.substring(0, 10);
         if (!map[dateKey]) map[dateKey] = [];
@@ -80,6 +87,8 @@ const attentionsByDate = computed(() => {
                 status: attention.status,
                 scheduledTime: attention.scheduled_time,
                 scheduledDate: attention.scheduled_date,
+                employeeName: s.employee?.name || null,
+                employeeColor: s.employee?.display_color || null,
             });
         }
     }
@@ -119,6 +128,15 @@ function formatTime(time) {
             </button>
         </div>
 
+        <div v-if="employees.length" class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-100 pb-3">
+            <span class="text-xs font-medium uppercase tracking-wide text-gray-400">Empleados</span>
+            <span v-for="emp in employees" :key="emp.id" class="inline-flex items-center gap-1.5 text-xs text-gray-600">
+                <span class="inline-block h-2.5 w-2.5 rounded-full ring-1 ring-gray-300"
+                    :style="{ backgroundColor: emp.display_color }" />
+                {{ emp.name }}
+            </span>
+        </div>
+
         <div class="grid grid-cols-7 border-l border-t border-gray-200">
             <div v-for="name in dayNames" :key="name"
                 class="py-2 text-center text-xs font-medium text-gray-500 bg-gray-50 border-r border-b border-gray-200">
@@ -143,9 +161,10 @@ function formatTime(time) {
                         v-for="item in (attentionsByDate[day.date] || []).slice(0, 3)"
                         :key="item.serviceId"
                         @click="emit('select-service', item)"
-                        class="w-full text-left text-xs rounded px-1.5 py-1 border truncate hover:opacity-80 transition"
+                        class="w-full text-left text-xs rounded px-1.5 py-1 border border-l-4 truncate hover:opacity-80 transition"
                         :class="statusColors[item.status] || 'bg-gray-100 text-gray-800 border-gray-300'"
-                        :title="item.clientName + ' — ' + item.serviceName"
+                        :style="item.employeeColor ? { borderColor: item.employeeColor } : null"
+                        :title="[item.clientName, item.serviceName, item.employeeName].filter(Boolean).join(' — ')"
                     >
                         <span v-if="item.scheduledTime" class="font-semibold">{{ formatTime(item.scheduledTime) }} </span>
                         {{ item.clientName }}

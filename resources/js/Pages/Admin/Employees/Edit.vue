@@ -1,5 +1,6 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import EmployeeColorPicker from '@/Components/EmployeeColorPicker.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
@@ -8,6 +9,8 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 
 const props = defineProps({
     employee: Object,
+    palette: Array,
+    fallbackColor: String,
 });
 
 const form = useForm({
@@ -15,6 +18,7 @@ const form = useForm({
     email: props.employee.email,
     password: '',
     password_confirmation: '',
+    color: props.employee.color,
 });
 
 function submit() {
@@ -82,6 +86,15 @@ function submit() {
                                 type="password"
                                 class="mt-1 block w-full"
                             />
+                        </div>
+
+                        <div class="mb-4 border-t border-gray-200 pt-4">
+                            <EmployeeColorPicker
+                                v-model="form.color"
+                                :palette="palette"
+                                :fallback="fallbackColor"
+                            />
+                            <InputError :message="form.errors.color" class="mt-2" />
                         </div>
 
                         <div class="flex items-center justify-end mt-6">

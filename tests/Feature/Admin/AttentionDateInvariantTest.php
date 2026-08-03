@@ -19,10 +19,7 @@ use Tests\TestCase;
  * closed/paid on a NULL date, and the workflow controllers guard the same
  * transition as belt-and-suspenders.
  *
- * BLOCKED BY PREREQUISITE: pdo_sqlite/sqlite3 are not loaded in the CLI PHP
- * (C:\laragon\bin\php\php-8.3.2), so every DB-backed feature test fails with
- * "could not find driver (Connection: sqlite)". These tests are written and
- * correct per the design but cannot execute until the prerequisite is resolved.
+ * Runs against the MySQL/MariaDB test database configured in phpunit.xml.
  */
 class AttentionDateInvariantTest extends TestCase
 {

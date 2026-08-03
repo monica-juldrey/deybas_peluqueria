@@ -24,6 +24,11 @@ class StoreEmployeeRequest extends FormRequest
                 'confirmed',
                 Rules\Password::defaults(),
             ],
+            // Six-digit hex only: the value is injected straight into an inline
+            // style in the calendar, so anything other than #RRGGBB is rejected
+            // here rather than sanitised at render time. NULL is allowed and
+            // means "use the palette fallback" (User::getDisplayColorAttribute).
+            'color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
         ];
     }
 }

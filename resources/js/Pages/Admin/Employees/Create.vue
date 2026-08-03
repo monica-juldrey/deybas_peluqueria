@@ -1,16 +1,23 @@
 <script setup>
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import EmployeeColorPicker from '@/Components/EmployeeColorPicker.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 
+const props = defineProps({
+    palette: Array,
+});
+
 const form = useForm({
     name: '',
     email: '',
     password: '',
     password_confirmation: '',
+    // Left null so the server assigns a palette colour from the new id.
+    color: null,
 });
 
 function submit() {
@@ -78,6 +85,15 @@ function submit() {
                                 type="password"
                                 class="mt-1 block w-full"
                             />
+                        </div>
+
+                        <div class="mb-4 border-t border-gray-200 pt-4">
+                            <EmployeeColorPicker
+                                v-model="form.color"
+                                :palette="palette"
+                                :fallback="palette[0]"
+                            />
+                            <InputError :message="form.errors.color" class="mt-2" />
                         </div>
 
                         <div class="flex items-center justify-end mt-6">

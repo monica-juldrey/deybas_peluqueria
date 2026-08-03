@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Models\User;
+use App\Services\BlockService;
 use App\Services\SchedulingService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
@@ -39,18 +40,35 @@ class StoreAttentionRequest extends FormRequest
                 return;
             }
 
-            if (! $this->scheduled_date || ! $this->scheduled_time) {
-                return;
-            }
-
             $scheduling = app(SchedulingService::class);
             $totalMinutes = collect($this->services)->sum('duration_minutes') ?: 60;
-            $endTime = $scheduling->calculateEndTime($this->scheduled_time, $totalMinutes);
+
+            // A time window is optional; the date is not (see the rules above).
+            $endTime = $this->scheduled_time
+                ? $scheduling->calculateEndTime($this->scheduled_time, $totalMinutes)
+                : null;
+
+            if ($this->scheduled_time && $this->crossesMidnight($this->scheduled_time, $endTime)) {
+                throw ValidationException::withMessages([
+                    'scheduled_time' => 'La atención terminaría después de medianoche. Divídala en dos atenciones.',
+                ]);
+            }
 
             $employeeIds = collect($this->services)->pluck('employee_id')->unique();
             $excludeAttentionId = $this->route('attention')?->id;
 
             foreach ($employeeIds as $employeeId) {
+                // Block check runs ALWAYS, even with no time: called with null
+                // times it matches full-day blocks, so a date-only attention
+                // cannot slip into a fully blocked day.
+                $this->assertNotBlocked($employeeId, $endTime);
+
+                // Overlap against other appointments only makes sense once there
+                // is a window to compare.
+                if (! $this->scheduled_time) {
+                    continue;
+                }
+
                 $conflict = $scheduling->findConflict(
                     $employeeId,
                     $this->scheduled_date,
@@ -70,5 +88,42 @@ class StoreAttentionRequest extends FormRequest
                 }
             }
         });
+    }
+
+    private function assertNotBlocked(mixed $employeeId, ?string $endTime): void
+    {
+        $block = app(BlockService::class)->findBlock(
+            (int) $employeeId,
+            $this->scheduled_date,
+            $this->scheduled_time,
+            $endTime
+        );
+
+        if (! $block) {
+            return;
+        }
+
+        $employeeName = User::find($employeeId)?->name ?? "Empleado #{$employeeId}";
+        $window = $block->isFullDay()
+            ? 'todo el día'
+            : Carbon::parse($block->start_time)->format('h:i A').' a '.Carbon::parse($block->end_time)->format('h:i A');
+
+        throw ValidationException::withMessages([
+            'services' => "El empleado {$employeeName} está bloqueado ({$window}): {$block->reason}.",
+        ]);
+    }
+
+    /**
+     * The stored end time is a plain TIME column with no date, so a window that
+     * wraps past midnight would compare as if it ran backwards. Rejecting it here
+     * is what lets every overlap check work in minutes-since-midnight.
+     */
+    private function crossesMidnight(string $startTime, ?string $endTime): bool
+    {
+        if (blank($endTime)) {
+            return false;
+        }
+
+        return SchedulingService::toMinutes($endTime) <= SchedulingService::toMinutes($startTime);
     }
 }

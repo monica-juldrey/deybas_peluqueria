@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'attention_id', 'service_id', 'employee_id',
+    'attention_id', 'service_id', 'employee_id', 'employee_payment_id',
     'estimated_price', 'final_price', 'description',
     'commission_rate', 'commission_amount', 'duration_minutes',
 ])]
@@ -41,6 +41,15 @@ class AttentionService extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'employee_id');
+    }
+
+    /**
+     * The settlement that already paid this service, if any. A non-null stamp is
+     * what excludes the service from every future payroll run.
+     */
+    public function employeePayment(): BelongsTo
+    {
+        return $this->belongsTo(EmployeePayment::class, 'employee_payment_id');
     }
 
     public function additives(): HasMany

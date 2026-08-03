@@ -29,8 +29,8 @@ class SchedulingService
         string $endTime,
         ?int $excludeAttentionId = null
     ): ?AttentionService {
-        $newStart = $this->toMinutes($startTime);
-        $newEnd = $this->toMinutes($endTime);
+        $newStart = self::toMinutes($startTime);
+        $newEnd = self::toMinutes($endTime);
 
         if ($newStart === null || $newEnd === null) {
             return null;
@@ -56,8 +56,8 @@ class SchedulingService
             ->orderBy('id')
             ->get()
             ->first(function (AttentionService $as) use ($newStart, $newEnd) {
-                $existingStart = $this->toMinutes($as->attention->scheduled_time);
-                $existingEnd = $this->toMinutes($as->attention->scheduled_end_time);
+                $existingStart = self::toMinutes($as->attention->scheduled_time);
+                $existingEnd = self::toMinutes($as->attention->scheduled_end_time);
 
                 if ($existingStart === null || $existingEnd === null) {
                     return false;
@@ -80,8 +80,12 @@ class SchedulingService
     /**
      * Normalizes a time to minutes since midnight so that raw DB strings
      * ("12:00:00"), request values ("19:30") and Carbon casts all compare alike.
+     *
+     * Public and static so BlockService compares block windows on exactly the
+     * same footing — two independent normalizers would eventually disagree on
+     * some edge input and produce conflicts that only reproduce in one of them.
      */
-    private function toMinutes(mixed $time): ?int
+    public static function toMinutes(mixed $time): ?int
     {
         if (blank($time)) {
             return null;

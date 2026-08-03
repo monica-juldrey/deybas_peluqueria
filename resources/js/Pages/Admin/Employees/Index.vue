@@ -55,10 +55,16 @@ function deleteEmployee() {
                         <thead class="bg-gray-50">
                             <tr>
                                 <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                    Color
+                                </th>
+                                <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
                                     Nombre
                                 </th>
                                 <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
                                     Email
+                                </th>
+                                <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                                    Deuda pendiente
                                 </th>
                                 <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
                                     Creado
@@ -70,11 +76,27 @@ function deleteEmployee() {
                         </thead>
                         <tbody class="divide-y divide-gray-200 bg-white">
                             <tr v-for="employee in employees" :key="employee.id">
+                                <td class="whitespace-nowrap px-6 py-4">
+                                    <span
+                                        class="inline-block h-5 w-5 rounded-full ring-1 ring-gray-300"
+                                        :style="{ backgroundColor: employee.display_color }"
+                                        :title="employee.color ? employee.display_color : `${employee.display_color} (automático)`"
+                                    />
+                                </td>
                                 <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-900">
                                     {{ employee.name }}
                                 </td>
                                 <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
                                     {{ employee.email }}
+                                </td>
+                                <td class="whitespace-nowrap px-6 py-4 text-sm">
+                                    <span
+                                        v-if="Number(employee.outstanding_debt) > 0"
+                                        class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800"
+                                    >
+                                        ${{ Number(employee.outstanding_debt).toLocaleString('es-CO') }}
+                                    </span>
+                                    <span v-else class="text-gray-400">—</span>
                                 </td>
                                 <td class="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
                                     {{ new Date(employee.created_at).toLocaleDateString() }}
@@ -95,7 +117,7 @@ function deleteEmployee() {
                                 </td>
                             </tr>
                             <tr v-if="employees.length === 0">
-                                <td colspan="4" class="px-6 py-4 text-center text-sm text-gray-500">
+                                <td colspan="6" class="px-6 py-4 text-center text-sm text-gray-500">
                                     No hay empleados registrados.
                                 </td>
                             </tr>
