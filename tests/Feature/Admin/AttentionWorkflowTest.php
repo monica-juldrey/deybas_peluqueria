@@ -17,14 +17,15 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 /**
- * W4 — success paths and race guards for the newly guarded close/markPaid
+ * W4/W1 — success paths and race guards for the guarded close/markPaid
  * transitions (design WARNING 4): close() only flips a row still
  * 'in_progress', markPaid() only flips a row still 'closed', and the
  * employee close() additionally requires attention_services.employee_id to
  * match the acting employee. A racing cancel therefore answers 409 instead of
- * resurrecting a cancelled attention as closed/paid, and (R1) the close recalc
- * runs inside the same transaction as the guard so its re-stamped
- * totals/commissions roll back with the 409.
+ * resurrecting a cancelled attention as closed/paid. W1: close() runs the
+ * guarded status UPDATE first and the recalc only after it succeeds, both
+ * inside the same transaction (lock order attentions -> attention_services,
+ * matching cancel(), to avoid ABBA) — on a 409 the recalc never runs at all.
  *
  * BLOCKED BY PREREQUISITE: pdo_sqlite/sqlite3 are not loaded in the CLI PHP
  * (C:\laragon\bin\php\php-8.3.2), so every DB-backed feature test fails with

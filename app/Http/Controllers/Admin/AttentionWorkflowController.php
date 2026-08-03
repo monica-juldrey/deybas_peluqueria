@@ -59,17 +59,11 @@ class AttentionWorkflowController extends Controller
             return back()->withErrors($allErrors);
         }
 
-        // R1: the recalc re-stamps totals/commissions BEFORE the guard runs, so
-        // wrap recalc + guarded UPDATE in ONE transaction — on a racing cancel
-        // the guard answers 409 and the recalc's writes roll back with it
-        // (no stale totals/commissions left on the cancelled row). Single-row
-        // lock, short transaction — no deadlock surface.
+        // W1: guarded status UPDATE FIRST (attentions lock), then the recalc —
+        // both in ONE transaction. Lock order is attentions ->
+        // attention_services, matching cancel(), to avoid ABBA. On a racing
+        // cancel the UPDATE affects 0 rows -> 409 and the recalc never runs.
         DB::transaction(function () use ($attention) {
-            $this->calculator->recalculateAttentionTotals($attention);
-
-            // W4 atomic guard: a racing cancel (or any concurrent transition)
-            // makes the conditional UPDATE affect 0 rows — answer 409 instead
-            // of resurrecting a cancelled attention as closed.
             $updated = DB::table('attentions')
                 ->where('id', $attention->id)
                 ->where('status', Attention::STATUS_IN_PROGRESS)
@@ -81,6 +75,8 @@ class AttentionWorkflowController extends Controller
             if ($updated === 0) {
                 abort(409, 'La atención fue cancelada o ya no está en progreso.');
             }
+
+            $this->calculator->recalculateAttentionTotals($attention);
         });
 
         return redirect()->route('admin.attentions.show', $attention);
