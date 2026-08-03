@@ -17,7 +17,9 @@ return new class extends Migration
         Schema::table('attentions', function (Blueprint $table) {
             $table->enum('status', ['reserved', 'in_progress', 'closed', 'paid', 'cancelled'])->default('reserved')->change();
             $table->string('cancelled_reason', 1000)->nullable()->after('notes');
-            $table->foreignId('cancelled_by_user_id')->nullable()->after('cancelled_reason')->constrained('users')->nullOnDelete();
+            // R1a: restrictOnDelete (not nullOnDelete) — deleting a user must
+            // never silently wipe the cancellation audit trail.
+            $table->foreignId('cancelled_by_user_id')->nullable()->after('cancelled_reason')->constrained('users')->restrictOnDelete();
             $table->timestamp('cancelled_at')->nullable()->after('cancelled_by_user_id');
             $table->index(['status', 'scheduled_date']);
         });
@@ -28,14 +30,17 @@ return new class extends Migration
      * NOTE: reverting the enum to 4 values fails at the DB level if any row is
      * already 'cancelled' — documented in the design; cancellation is a
      * soft-delete, so a production rollback should keep the enum value.
+     * R1b: the enum revert runs FIRST so a rollback with cancelled rows fails
+     * fast WITHOUT having already dropped the audit columns; column drops are
+     * the very last step.
      */
     public function down(): void
     {
         Schema::table('attentions', function (Blueprint $table) {
+            $table->enum('status', ['reserved', 'in_progress', 'closed', 'paid'])->default('reserved')->change();
             $table->dropIndex(['status', 'scheduled_date']);
             $table->dropForeign(['cancelled_by_user_id']);
             $table->dropColumn(['cancelled_reason', 'cancelled_by_user_id', 'cancelled_at']);
-            $table->enum('status', ['reserved', 'in_progress', 'closed', 'paid'])->default('reserved')->change();
         });
     }
 };
