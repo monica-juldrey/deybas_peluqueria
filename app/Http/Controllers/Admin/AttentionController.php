@@ -102,6 +102,7 @@ class AttentionController extends Controller
     {
         $attention->load([
             'client',
+            'cancelledBy',
             'services.service',
             'services.employee',
             'services.additives.additive',
@@ -163,27 +164,31 @@ class AttentionController extends Controller
      * cancelled this attention, the UPDATE affects 0 rows and we answer 409
      * WITHOUT touching the audit trail. Closed/paid cancellations reverse
      * commissions (zeroed per service); employee_payments history is never
-     * rewritten (refunds out of scope).
+     * rewritten (refunds out of scope). S1: status UPDATE + commission reversal
+     * run in one transaction — if the reversal throws, the whole cancel rolls
+     * back (no cancelled row with commissions still booked).
      */
     public function cancel(CancelAttentionRequest $request, Attention $attention): RedirectResponse
     {
-        $updated = DB::table('attentions')
-            ->where('id', $attention->id)
-            ->where('status', '!=', Attention::STATUS_CANCELLED)
-            ->update([
-                'status' => Attention::STATUS_CANCELLED,
-                'cancelled_reason' => $request->reason,
-                'cancelled_by_user_id' => $request->user()->id,
-                'cancelled_at' => now(),
-            ]);
+        DB::transaction(function () use ($request, $attention) {
+            $updated = DB::table('attentions')
+                ->where('id', $attention->id)
+                ->where('status', '!=', Attention::STATUS_CANCELLED)
+                ->update([
+                    'status' => Attention::STATUS_CANCELLED,
+                    'cancelled_reason' => $request->reason,
+                    'cancelled_by_user_id' => $request->user()->id,
+                    'cancelled_at' => now(),
+                ]);
 
-        if ($updated === 0) {
-            abort(409, 'La atención ya fue cancelada.');
-        }
+            if ($updated === 0) {
+                abort(409, 'La atención ya fue cancelada.');
+            }
 
-        if (in_array($attention->status, [Attention::STATUS_CLOSED, Attention::STATUS_PAID], true)) {
-            $this->calculator->reverseCommissions($attention);
-        }
+            if (in_array($attention->status, [Attention::STATUS_CLOSED, Attention::STATUS_PAID], true)) {
+                $this->calculator->reverseCommissions($attention);
+            }
+        });
 
         return redirect()->route('admin.attentions.show', $attention);
     }
