@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\User;
 use App\Services\SchedulingService;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 class StoreAttentionRequest extends FormRequest
@@ -17,7 +19,9 @@ class StoreAttentionRequest extends FormRequest
     {
         return [
             'client_id' => ['required', 'exists:clients,id'],
-            'scheduled_date' => ['nullable', 'date'],
+            // Fix A: date-less attentions are no longer creatable/editable —
+            // every newly-created payable service provably carries a date.
+            'scheduled_date' => ['required', 'date'],
             'scheduled_time' => ['nullable', 'date_format:H:i'],
             'notes' => ['nullable', 'string'],
             'services' => ['required', 'array', 'min:1'],
@@ -35,7 +39,7 @@ class StoreAttentionRequest extends FormRequest
                 return;
             }
 
-            if (!$this->scheduled_date || !$this->scheduled_time) {
+            if (! $this->scheduled_date || ! $this->scheduled_time) {
                 return;
             }
 
@@ -56,9 +60,9 @@ class StoreAttentionRequest extends FormRequest
                 );
 
                 if ($conflict) {
-                    $employeeName = \App\Models\User::find($employeeId)?->name ?? "Empleado #{$employeeId}";
-                    $from = \Illuminate\Support\Carbon::parse($conflict->attention->scheduled_time)->format('h:i A');
-                    $to = \Illuminate\Support\Carbon::parse($conflict->attention->scheduled_end_time)->format('h:i A');
+                    $employeeName = User::find($employeeId)?->name ?? "Empleado #{$employeeId}";
+                    $from = Carbon::parse($conflict->attention->scheduled_time)->format('h:i A');
+                    $to = Carbon::parse($conflict->attention->scheduled_end_time)->format('h:i A');
 
                     throw ValidationException::withMessages([
                         'services' => "El empleado {$employeeName} ya tiene una atención programada de {$from} a {$to}.",

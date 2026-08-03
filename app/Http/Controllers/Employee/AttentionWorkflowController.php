@@ -20,7 +20,7 @@ class AttentionWorkflowController extends Controller
     {
         $employeeId = $request->user()->id;
 
-        if (!$attention->services->contains('employee_id', $employeeId)) {
+        if (! $attention->services->contains('employee_id', $employeeId)) {
             abort(403);
         }
 
@@ -30,7 +30,7 @@ class AttentionWorkflowController extends Controller
 
         $attention->update(['status' => 'in_progress']);
 
-        if ($attention->scheduled_time && !$attention->scheduled_end_time) {
+        if ($attention->scheduled_time && ! $attention->scheduled_end_time) {
             $this->scheduling->recalculateEndTime($attention);
         }
 
@@ -41,7 +41,7 @@ class AttentionWorkflowController extends Controller
     {
         $employeeId = $request->user()->id;
 
-        if (!$attention->services->contains('employee_id', $employeeId)) {
+        if (! $attention->services->contains('employee_id', $employeeId)) {
             abort(403);
         }
 
@@ -49,15 +49,21 @@ class AttentionWorkflowController extends Controller
             abort(422, 'Solo se pueden cerrar atenciones en progreso.');
         }
 
+        // Fix A belt-and-suspenders: a date-less legacy row must never become
+        // payable (NULL BETWEEN would silently drop it from eligibility).
+        if (is_null($attention->scheduled_date)) {
+            abort(422, 'Debe establecer una fecha programada antes de cerrar la atención.');
+        }
+
         $allErrors = [];
         foreach ($attention->services->where('employee_id', $employeeId) as $service) {
             $errors = $this->calculator->validateServiceClosing($service);
-            if (!empty($errors)) {
+            if (! empty($errors)) {
                 $allErrors[$service->id] = $errors;
             }
         }
 
-        if (!empty($allErrors)) {
+        if (! empty($allErrors)) {
             $flatErrors = [];
             foreach ($allErrors as $serviceId => $errors) {
                 foreach ($errors as $field => $messages) {
@@ -66,6 +72,7 @@ class AttentionWorkflowController extends Controller
                     }
                 }
             }
+
             return back()->withErrors($flatErrors)->withInput();
         }
 
