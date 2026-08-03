@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Http\Controllers\Admin\AttentionWorkflowController as AdminAttentionWorkflowController;
+use App\Http\Controllers\Employee\AttentionWorkflowController as EmployeeAttentionWorkflowController;
 use App\Models\Attention;
 use App\Models\Client;
 use App\Models\Payment;
@@ -10,6 +11,7 @@ use App\Models\PaymentMethod;
 use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -125,6 +127,34 @@ class AttentionWorkflowTest extends TestCase
         ]);
     }
 
+    /**
+     * Reserved attention with one service for the employee — the row state
+     * start() expects. The service is what the employee-scope pre-check and
+     * the start whereExists guard look at.
+     */
+    private function reservedAttention(User $employee): Attention
+    {
+        $attention = Attention::create([
+            'client_id' => $this->client()->id,
+            'scheduled_date' => '2026-08-10',
+            'scheduled_time' => '10:00',
+            'scheduled_end_time' => '11:00',
+            'status' => Attention::STATUS_RESERVED,
+        ]);
+
+        $attention->services()->create([
+            'service_id' => $this->service()->id,
+            'employee_id' => $employee->id,
+            'estimated_price' => 50,
+            'final_price' => 50,
+            'commission_rate' => 50,
+            'commission_amount' => 25,
+            'duration_minutes' => 60,
+        ]);
+
+        return $attention->fresh();
+    }
+
     public function test_admin_close_in_progress_attention_with_date_succeeds(): void
     {
         $admin = $this->admin();
@@ -195,9 +225,8 @@ class AttentionWorkflowTest extends TestCase
 
         $row = $attention->fresh();
         $this->assertSame(Attention::STATUS_CANCELLED, $row->status);
-        // R1: the close recalc ran inside the guard's transaction, so its
-        // re-stamped totals rolled back with the 409 — the divergent 99.00
-        // stamped by the fixture is still there.
+        // W1: the guarded status UPDATE runs FIRST, so on the 409 the recalc
+        // never ran — the divergent 99.00 stamped by the fixture is untouched.
         $this->assertSame(99.0, (float) $row->final_total);
     }
 
@@ -213,6 +242,48 @@ class AttentionWorkflowTest extends TestCase
         try {
             app(AdminAttentionWorkflowController::class)->markPaid($attention);
             $this->fail('Expected a 409 HttpException from the markPaid guard');
+        } catch (HttpException $e) {
+            $this->assertSame(409, $e->getStatusCode());
+        }
+
+        $this->assertSame(Attention::STATUS_CANCELLED, $attention->fresh()->status);
+    }
+
+    public function test_admin_start_racing_cancel_returns_409(): void
+    {
+        // Stale-model race: the route-bound model still says 'reserved', but
+        // the row was cancelled — only the atomic start guard can reject it.
+        $attention = $this->reservedAttention($this->employee());
+
+        DB::table('attentions')->where('id', $attention->id)->update([
+            'status' => Attention::STATUS_CANCELLED,
+        ]);
+
+        try {
+            app(AdminAttentionWorkflowController::class)->start($attention);
+            $this->fail('Expected a 409 HttpException from the start guard');
+        } catch (HttpException $e) {
+            $this->assertSame(409, $e->getStatusCode());
+        }
+
+        $this->assertSame(Attention::STATUS_CANCELLED, $attention->fresh()->status);
+    }
+
+    public function test_employee_start_racing_cancel_returns_409(): void
+    {
+        $employee = $this->employee();
+        $attention = $this->reservedAttention($employee);
+
+        DB::table('attentions')->where('id', $attention->id)->update([
+            'status' => Attention::STATUS_CANCELLED,
+        ]);
+
+        $request = Request::create('/employee/attentions/'.$attention->id.'/start', 'POST');
+        $request->setUserResolver(fn () => $employee);
+
+        try {
+            app(EmployeeAttentionWorkflowController::class)->start($request, $attention);
+            $this->fail('Expected a 409 HttpException from the employee start guard');
         } catch (HttpException $e) {
             $this->assertSame(409, $e->getStatusCode());
         }

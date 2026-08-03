@@ -29,7 +29,24 @@ class AttentionWorkflowController extends Controller
             abort(422, 'Solo se pueden iniciar atenciones reservadas.');
         }
 
-        $attention->update(['status' => 'in_progress']);
+        // W3: atomic start — the guarded UPDATE re-checks both the reserved
+        // status and the employee scope (attention_services.employee_id), so
+        // a racing cancel (or reassignment) yields 0 rows -> 409 instead of
+        // resurrecting a cancelled attention as in_progress.
+        $updated = DB::table('attentions')
+            ->where('id', $attention->id)
+            ->where('status', Attention::STATUS_RESERVED)
+            ->whereExists(function ($query) use ($employeeId) {
+                $query->selectRaw('1')
+                    ->from('attention_services')
+                    ->whereColumn('attention_services.attention_id', 'attentions.id')
+                    ->where('attention_services.employee_id', $employeeId);
+            })
+            ->update(['status' => Attention::STATUS_IN_PROGRESS]);
+
+        if ($updated === 0) {
+            abort(409, 'La atención fue cancelada o ya no está reservada.');
+        }
 
         if ($attention->scheduled_time && ! $attention->scheduled_end_time) {
             $this->scheduling->recalculateEndTime($attention);
