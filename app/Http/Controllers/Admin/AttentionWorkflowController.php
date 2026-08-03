@@ -97,28 +97,51 @@ class AttentionWorkflowController extends Controller
             abort(422, 'Debe establecer una fecha programada antes de cerrar la atención.');
         }
 
-        $totalPaid = $attention->payments->sum('amount');
+        // W4: the guarded status UPDATE (attentions lock, matching the W1 lock
+        // order) and the make-up payment for a positive difference run in ONE
+        // transaction — a racing cancel makes the UPDATE affect 0 rows -> 409,
+        // and the payment write rolls back with it. The conditional UPDATE
+        // only flips a row that is still 'closed'; anything else (cancelled,
+        // already paid) yields 0 rows -> 409.
+        DB::transaction(function () use ($attention) {
+            $totalPaid = (float) $attention->payments()->sum('amount');
+            $difference = round((float) $attention->final_total - $totalPaid, 2);
 
-        if (abs($totalPaid - $attention->final_total) > 0.01) {
-            return back()->withErrors([
-                'payment' => "El total pagado ($$totalPaid) no coincide con el total de la atención ($$attention->final_total).",
-            ]);
-        }
+            // Overpaid: no make-up concept — keep rejecting like before
+            // (the abort rolls the transaction back, nothing is written).
+            if ($difference < -0.01) {
+                abort(422, "El total pagado (\$$totalPaid) no coincide con el total de la atención (\$$attention->final_total).");
+            }
 
-        // W4 atomic guard: same race protection as close() — the conditional
-        // UPDATE only flips a row that is still 'closed'; anything else
-        // (cancelled, already paid) yields 0 rows -> 409.
-        $updated = DB::table('attentions')
-            ->where('id', $attention->id)
-            ->where('status', Attention::STATUS_CLOSED)
-            ->update([
-                'status' => Attention::STATUS_PAID,
-                'paid_at' => now(),
-            ]);
+            $updated = DB::table('attentions')
+                ->where('id', $attention->id)
+                ->where('status', Attention::STATUS_CLOSED)
+                ->update([
+                    'status' => Attention::STATUS_PAID,
+                    'paid_at' => now(),
+                ]);
 
-        if ($updated === 0) {
-            abort(409, 'La atención fue cancelada o ya no está cerrada.');
-        }
+            if ($updated === 0) {
+                abort(409, 'La atención fue cancelada o ya no está cerrada.');
+            }
+
+            if ($difference > 0.01) {
+                $lastPayment = $attention->payments()->latest('id')->first();
+
+                // No registered payment to inherit the method from: stay
+                // conservative and keep the row closed (the abort rolls back
+                // the UPDATE above) instead of inventing a default method.
+                if (! $lastPayment) {
+                    abort(422, 'Registre un pago antes de marcar la atención como pagada.');
+                }
+
+                $attention->payments()->create([
+                    'payment_method_id' => $lastPayment->payment_method_id,
+                    'amount' => $difference,
+                    'notes' => 'Diferencia completada al marcar como pagada.',
+                ]);
+            }
+        });
 
         return redirect()->route('admin.attentions.show', $attention);
     }

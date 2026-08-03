@@ -290,4 +290,30 @@ class AttentionWorkflowTest extends TestCase
 
         $this->assertSame(Attention::STATUS_CANCELLED, $attention->fresh()->status);
     }
+
+    public function test_admin_mark_paid_with_difference_creates_payment_and_succeeds(): void
+    {
+        $admin = $this->admin();
+        $attention = $this->closedAttention($this->employee()); // final_total 50.00
+
+        $method = PaymentMethod::create(['name' => 'Efectivo', 'is_active' => true]);
+        Payment::create([
+            'attention_id' => $attention->id,
+            'payment_method_id' => $method->id,
+            'amount' => 30,
+        ]);
+
+        $response = $this->actingAs($admin)->post(route('admin.attentions.pay', $attention->id));
+
+        $response->assertRedirect(route('admin.attentions.show', $attention->id));
+        $paid = $attention->fresh();
+        $this->assertSame(Attention::STATUS_PAID, $paid->status);
+        $this->assertNotNull($paid->paid_at);
+
+        // W4: the make-up payment completed the 30.00 registered towards the
+        // 50.00 total — the attention is paid exactly.
+        $payments = $attention->payments()->get();
+        $this->assertCount(2, $payments);
+        $this->assertSame(50.0, (float) $payments->sum('amount'));
+    }
 }
