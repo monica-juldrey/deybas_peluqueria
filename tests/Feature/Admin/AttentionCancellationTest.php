@@ -10,6 +10,7 @@ use App\Models\Client;
 use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 /**
@@ -134,7 +135,7 @@ class AttentionCancellationTest extends TestCase
         $response = $this->actingAs($admin)->post(
             route('admin.attentions.cancel', $attention->id),
             ['reason' => 'Segunda cancelación']
-        );
+        )->withHeaders(['Accept' => 'application/json']);
 
         $response->assertStatus(422);
         $fresh = $attention->fresh();
@@ -166,13 +167,21 @@ class AttentionCancellationTest extends TestCase
         $request->setContainer($this->app);
         $request->setUserResolver(fn () => $admin);
 
-        $this->expectExceptionCode(409);
-
-        $controller = app(AttentionController::class);
-        $controller->cancel($request, $attention);
+        // abort(409) throws a Symfony HttpException whose getCode() is 0, so
+        // expectExceptionCode(409) would fail once the pdo_sqlite prerequisite
+        // is unblocked — assert the HTTP status instead. The audit assertions
+        // live INSIDE the catch so the trail-never-overwritten claim runs.
+        try {
+            app(AttentionController::class)->cancel($request, $attention);
+            $this->fail('Expected a 409 HttpException from the atomic cancel guard');
+        } catch (HttpException $e) {
+            $this->assertSame(409, $e->getStatusCode());
+        }
 
         $fresh = $attention->fresh();
         $this->assertSame('Original', $fresh->cancelled_reason);
+        $this->assertNull($fresh->cancelled_by_user_id);
+        $this->assertNotNull($fresh->cancelled_at);
     }
 
     public function test_cancel_closed_attention_zeroes_commissions_and_keeps_payment_history(): void

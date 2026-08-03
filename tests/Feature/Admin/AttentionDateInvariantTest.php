@@ -7,6 +7,7 @@ use App\Models\Client;
 use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -72,6 +73,27 @@ class AttentionDateInvariantTest extends TestCase
         return $attention->fresh();
     }
 
+    /**
+     * Legacy closed row: scheduled_date NULL, status already 'closed'. The
+     * saving hook itself rejects a NULL-date row reaching closed/paid, so the
+     * fixture is built with a raw insert (bypassing Eloquent events) — exactly
+     * the legacy-row scenario Fix A protects in markPaid().
+     */
+    private function dateLessClosedAttention(): Attention
+    {
+        $id = DB::table('attentions')->insertGetId([
+            'client_id' => $this->client()->id,
+            'scheduled_date' => null,
+            'status' => Attention::STATUS_CLOSED,
+            'estimated_total' => 0,
+            'final_total' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return Attention::query()->find($id);
+    }
+
     private function reservedAttention(?string $date = '2026-08-10'): Attention
     {
         return Attention::create([
@@ -131,9 +153,14 @@ class AttentionDateInvariantTest extends TestCase
 
     public function test_model_saving_hook_rejects_transition_to_paid_with_null_date(): void
     {
-        $employee = $this->employee();
-        $attention = $this->dateLessInProgressAttention($employee);
-        $attention->update(['status' => Attention::STATUS_CLOSED]);
+        $this->employee();
+
+        // Setup must bypass the saving hook (raw insert): the hook already
+        // rejects a NULL-date row reaching 'closed', so a plain
+        // $attention->update(['status' => closed]) here would throw an
+        // uncaught 422 before the try block. The closed date-less row is the
+        // legacy scenario Fix A protects — it must never become paid.
+        $attention = $this->dateLessClosedAttention();
 
         try {
             $attention->update(['status' => Attention::STATUS_PAID]);
@@ -159,12 +186,16 @@ class AttentionDateInvariantTest extends TestCase
     public function test_admin_mark_paid_of_date_less_attention_is_rejected(): void
     {
         $admin = $this->admin();
-        $attention = $this->dateLessInProgressAttention($this->employee());
+
+        // Fixture is CLOSED (not in_progress) so the 422 must come from the
+        // Fix A markPaid date guard, not from the pre-existing
+        // status !== 'closed' guard.
+        $attention = $this->dateLessClosedAttention();
 
         $response = $this->actingAs($admin)->post(route('admin.attentions.pay', $attention->id));
 
         $response->assertStatus(422);
-        $this->assertSame(Attention::STATUS_IN_PROGRESS, $attention->fresh()->status);
+        $this->assertSame(Attention::STATUS_CLOSED, $attention->fresh()->status);
     }
 
     public function test_employee_close_of_date_less_attention_is_rejected(): void
