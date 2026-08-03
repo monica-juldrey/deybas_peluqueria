@@ -49,22 +49,29 @@ class AttentionWorkflowController extends Controller
             return back()->withErrors($allErrors);
         }
 
-        $this->calculator->recalculateAttentionTotals($attention);
+        // R1: the recalc re-stamps totals/commissions BEFORE the guard runs, so
+        // wrap recalc + guarded UPDATE in ONE transaction — on a racing cancel
+        // the guard answers 409 and the recalc's writes roll back with it
+        // (no stale totals/commissions left on the cancelled row). Single-row
+        // lock, short transaction — no deadlock surface.
+        DB::transaction(function () use ($attention) {
+            $this->calculator->recalculateAttentionTotals($attention);
 
-        // W4 atomic guard: a racing cancel (or any concurrent transition) makes
-        // the conditional UPDATE affect 0 rows — answer 409 instead of
-        // resurrecting a cancelled attention as closed.
-        $updated = DB::table('attentions')
-            ->where('id', $attention->id)
-            ->where('status', Attention::STATUS_IN_PROGRESS)
-            ->update([
-                'status' => Attention::STATUS_CLOSED,
-                'closed_at' => now(),
-            ]);
+            // W4 atomic guard: a racing cancel (or any concurrent transition)
+            // makes the conditional UPDATE affect 0 rows — answer 409 instead
+            // of resurrecting a cancelled attention as closed.
+            $updated = DB::table('attentions')
+                ->where('id', $attention->id)
+                ->where('status', Attention::STATUS_IN_PROGRESS)
+                ->update([
+                    'status' => Attention::STATUS_CLOSED,
+                    'closed_at' => now(),
+                ]);
 
-        if ($updated === 0) {
-            abort(409, 'La atención fue cancelada o ya no está en progreso.');
-        }
+            if ($updated === 0) {
+                abort(409, 'La atención fue cancelada o ya no está en progreso.');
+            }
+        });
 
         return redirect()->route('admin.attentions.show', $attention);
     }
