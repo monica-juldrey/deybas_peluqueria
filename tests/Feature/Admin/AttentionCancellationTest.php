@@ -4,9 +4,12 @@ namespace Tests\Feature\Admin;
 
 use App\Http\Controllers\Admin\AttentionController;
 use App\Http\Requests\Admin\CancelAttentionRequest;
+use App\Models\Additive;
 use App\Models\Attention;
 use App\Models\AttentionService;
 use App\Models\Client;
+use App\Models\Discount;
+use App\Models\PaymentMethod;
 use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -74,6 +77,113 @@ class AttentionCancellationTest extends TestCase
         ]);
 
         return $attention->fresh();
+    }
+
+    /**
+     * Cancelled attention that was closed before cancel zeroed the service
+     * commission — the terminal state sibling mutations must not touch
+     * (WARNING 2: no service/payment mutation may re-stamp commissions on a
+     * cancelled row).
+     */
+    private function cancelledClosedAttention(User $employee): Attention
+    {
+        $attention = Attention::create([
+            'client_id' => $this->client()->id,
+            'scheduled_date' => '2026-08-10',
+            'scheduled_time' => '10:00',
+            'scheduled_end_time' => '11:00',
+            'status' => Attention::STATUS_CANCELLED,
+            'cancelled_reason' => 'Cliente no asistió',
+            'cancelled_at' => now(),
+            'final_total' => 50,
+        ]);
+
+        $attention->services()->create([
+            'service_id' => $this->service()->id,
+            'employee_id' => $employee->id,
+            'estimated_price' => 50,
+            'final_price' => 50,
+            'commission_rate' => 50,
+            'commission_amount' => 0, // zeroed by cancel()
+            'duration_minutes' => 60,
+        ]);
+
+        return $attention->fresh();
+    }
+
+    public function test_cancelled_attention_service_update_is_rejected_and_commission_stays_zero(): void
+    {
+        $admin = $this->admin();
+        $attention = $this->cancelledClosedAttention($this->employee());
+        $service = $attention->services()->first();
+
+        $response = $this->actingAs($admin)->patch(
+            '/admin/attentions/'.$attention->id.'/services/'.$service->id,
+            [
+                'service_id' => $service->service_id,
+                'employee_id' => $service->employee_id,
+                'estimated_price' => 99,
+                'duration_minutes' => 60,
+            ]
+        );
+
+        $response->assertStatus(422);
+        $this->assertSame(Attention::STATUS_CANCELLED, $attention->fresh()->status);
+        $this->assertSame('0.00', (string) $service->fresh()->commission_amount);
+    }
+
+    public function test_cancelled_attention_additive_is_rejected_and_commission_stays_zero(): void
+    {
+        $admin = $this->admin();
+        $attention = $this->cancelledClosedAttention($this->employee());
+        $service = $attention->services()->first();
+        $additive = Additive::create(['name' => 'Keratin', 'default_price' => 10, 'is_active' => true]);
+
+        $response = $this->actingAs($admin)->post(
+            '/admin/attentions/'.$attention->id.'/services/'.$service->id.'/additives',
+            ['additive_id' => $additive->id, 'price' => 10]
+        );
+
+        $response->assertStatus(422);
+        $this->assertSame(Attention::STATUS_CANCELLED, $attention->fresh()->status);
+        $this->assertSame('0.00', (string) $service->fresh()->commission_amount);
+        $this->assertSame(0, $service->fresh()->additives()->count());
+    }
+
+    public function test_cancelled_attention_discount_is_rejected_and_commission_stays_zero(): void
+    {
+        $admin = $this->admin();
+        $attention = $this->cancelledClosedAttention($this->employee());
+        $service = $attention->services()->first();
+        $discount = Discount::create(['name' => 'Promo', 'type' => 'fixed', 'value' => 5, 'is_active' => true]);
+
+        $response = $this->actingAs($admin)->post(
+            '/admin/attentions/'.$attention->id.'/services/'.$service->id.'/discounts',
+            ['discount_id' => $discount->id, 'amount' => 5]
+        );
+
+        $response->assertStatus(422);
+        $this->assertSame(Attention::STATUS_CANCELLED, $attention->fresh()->status);
+        $this->assertSame('0.00', (string) $service->fresh()->commission_amount);
+        $this->assertSame(0, $service->fresh()->discounts()->count());
+    }
+
+    public function test_cancelled_attention_payment_is_rejected_and_commission_stays_zero(): void
+    {
+        $admin = $this->admin();
+        $attention = $this->cancelledClosedAttention($this->employee());
+        $service = $attention->services()->first();
+        $method = PaymentMethod::create(['name' => 'Efectivo', 'is_active' => true]);
+
+        $response = $this->actingAs($admin)->post(
+            '/admin/attentions/'.$attention->id.'/payments',
+            ['payment_method_id' => $method->id, 'amount' => 10]
+        );
+
+        $response->assertStatus(422);
+        $this->assertSame(Attention::STATUS_CANCELLED, $attention->fresh()->status);
+        $this->assertSame('0.00', (string) $service->fresh()->commission_amount);
+        $this->assertSame(0, $attention->fresh()->payments()->count());
     }
 
     public function test_cancel_reserved_attention_records_audit_trail(): void

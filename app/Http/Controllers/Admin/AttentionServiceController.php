@@ -40,6 +40,10 @@ class AttentionServiceController extends Controller
 
     public function update(Attention $attention, AttentionService $attentionService, StoreAttentionServiceRequest $request): RedirectResponse
     {
+        if ($attention->status === Attention::STATUS_CANCELLED) {
+            abort(422, 'No se pueden modificar servicios de una atención cancelada.');
+        }
+
         $duration = $request->duration_minutes ?? \App\Models\Service::find($request->service_id)?->duration_minutes ?? 60;
 
         $attentionService->update([
@@ -56,6 +60,10 @@ class AttentionServiceController extends Controller
 
     public function destroy(Attention $attention, AttentionService $attentionService): RedirectResponse
     {
+        if ($attention->status === Attention::STATUS_CANCELLED) {
+            abort(422, 'No se pueden modificar servicios de una atención cancelada.');
+        }
+
         if ($attention->status === 'paid') {
             abort(422, 'No se pueden eliminar servicios de una atención pagada.');
         }
@@ -69,6 +77,10 @@ class AttentionServiceController extends Controller
 
     public function storeAdditive(Attention $attention, AttentionService $attentionService, \Illuminate\Http\Request $request): RedirectResponse
     {
+        if ($attention->status === Attention::STATUS_CANCELLED) {
+            abort(422, 'No se pueden modificar servicios de una atención cancelada.');
+        }
+
         $validated = $request->validate([
             'additive_id' => ['required', 'exists:additives,id'],
             'price' => ['required', 'numeric', 'min:0'],
@@ -83,6 +95,10 @@ class AttentionServiceController extends Controller
 
     public function destroyAdditive(Attention $attention, AttentionService $attentionService, AttentionServiceAdditive $additive): RedirectResponse
     {
+        if ($attention->status === Attention::STATUS_CANCELLED) {
+            abort(422, 'No se pueden modificar servicios de una atención cancelada.');
+        }
+
         $additive->delete();
 
         $this->calculator->recalculateAttentionTotals($attention);
@@ -92,6 +108,10 @@ class AttentionServiceController extends Controller
 
     public function storeDiscount(Attention $attention, AttentionService $attentionService, \Illuminate\Http\Request $request): RedirectResponse
     {
+        if ($attention->status === Attention::STATUS_CANCELLED) {
+            abort(422, 'No se pueden modificar servicios de una atención cancelada.');
+        }
+
         $validated = $request->validate([
             'discount_id' => ['required', 'exists:discounts,id'],
             'amount' => ['required', 'numeric', 'min:0'],
@@ -107,6 +127,10 @@ class AttentionServiceController extends Controller
 
     public function destroyDiscount(Attention $attention, AttentionService $attentionService, AttentionServiceDiscount $discount): RedirectResponse
     {
+        if ($attention->status === Attention::STATUS_CANCELLED) {
+            abort(422, 'No se pueden modificar servicios de una atención cancelada.');
+        }
+
         $discount->delete();
 
         $this->calculator->recalculateAttentionTotals($attention);

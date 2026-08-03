@@ -12,6 +12,10 @@ class PaymentController extends Controller
 {
     public function store(StorePaymentRequest $request, Attention $attention): RedirectResponse
     {
+        if ($attention->status === Attention::STATUS_CANCELLED) {
+            abort(422, 'No se pueden registrar pagos en una atención cancelada.');
+        }
+
         if ($attention->status === 'paid') {
             abort(422, 'La atención ya está pagada.');
         }
