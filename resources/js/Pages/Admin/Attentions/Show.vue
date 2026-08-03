@@ -4,6 +4,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
+import InputError from '@/Components/InputError.vue';
 import TextInput from '@/Components/TextInput.vue';
 import Modal from '@/Components/Modal.vue';
 import SearchableSelect from '@/Components/SearchableSelect.vue';
@@ -25,8 +26,8 @@ const paymentMethodOptions = computed(() => props.paymentMethods.map(pm => ({ va
 const additiveOptions = computed(() => props.additives.map(a => ({ value: a.id, label: a.default_price ? `${a.name} (${fmt(a.default_price)})` : a.name })));
 const discountOptions = computed(() => props.discounts.map(d => ({ value: d.id, label: d.type === 'percentage' ? `${d.name} (${d.value}%)` : `${d.name} (${fmt(d.value)})` })));
 
-const statusLabels = { reserved: 'Reservada', in_progress: 'En Atención', closed: 'Cerrada', paid: 'Pagada' };
-const statusColors = { reserved: 'bg-yellow-100 text-yellow-800', in_progress: 'bg-blue-100 text-blue-800', closed: 'bg-orange-100 text-orange-800', paid: 'bg-green-100 text-green-800' };
+const statusLabels = { reserved: 'Reservada', in_progress: 'En Atención', closed: 'Cerrada', paid: 'Pagada', cancelled: 'Cancelada' };
+const statusColors = { reserved: 'bg-yellow-100 text-yellow-800', in_progress: 'bg-blue-100 text-blue-800', closed: 'bg-orange-100 text-orange-800', paid: 'bg-green-100 text-green-800', cancelled: 'bg-gray-200 text-gray-700' };
 
 // Returns to the calendar on the month this attention belongs to.
 // The date is sliced from the raw ISO string instead of parsed as a Date,
@@ -55,6 +56,8 @@ const addPaymentForm = useForm({ payment_method_id: '', amount: '', reference: '
 const addAdditiveForm = useForm({ additive_id: '', price: '' });
 const addDiscountForm = useForm({ discount_id: '', amount: '', reason: '' });
 const editServiceForm = useForm({ final_price: '', description: '' });
+const cancelForm = useForm({ reason: '' });
+const showCancelModal = ref(false);
 
 function fmt(val) { return '$' + Number(val || 0).toLocaleString('es-CO'); }
 
@@ -131,6 +134,16 @@ function deleteDiscount(asId, discountId) {
 function deleteService(asId) {
     router.delete(route('admin.attentions.services.destroy', [props.attention.id, asId]));
 }
+
+function submitCancel() {
+    cancelForm.post(route('admin.attentions.cancel', props.attention.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            showCancelModal.value = false;
+            cancelForm.reset();
+        },
+    });
+}
 </script>
 
 <template>
@@ -155,7 +168,7 @@ function deleteService(asId) {
         <div class="py-12">
             <div class="mx-auto max-w-7xl space-y-6 sm:px-6 lg:px-8">
                 <!-- Acciones de estado -->
-                <div v-if="attention.status !== 'paid'" class="bg-white shadow-sm sm:rounded-lg p-6">
+                <div v-if="attention.status !== 'cancelled'" class="bg-white shadow-sm sm:rounded-lg p-6">
                     <h3 class="text-lg font-medium text-gray-900 mb-4">Acciones</h3>
                     <div class="flex flex-wrap gap-3">
                         <PrimaryButton v-if="attention.status === 'reserved'" @click="startAttention">
@@ -167,7 +180,20 @@ function deleteService(asId) {
                         <PrimaryButton v-if="attention.status === 'closed'" @click="markPaid">
                             Marcar como Pagada
                         </PrimaryButton>
+                        <DangerButton v-if="attention.status !== 'cancelled'" @click="showCancelModal = true">
+                            Cancelar Atención
+                        </DangerButton>
                     </div>
+                </div>
+
+                <!-- Alerta de cancelación -->
+                <div v-if="attention.status === 'cancelled'" class="bg-red-50 border-l-4 border-red-400 p-4">
+                    <p class="text-sm font-medium text-red-800">Atención cancelada</p>
+                    <p v-if="attention.cancelled_reason" class="text-sm text-red-700 mt-1">Motivo: {{ attention.cancelled_reason }}</p>
+                    <p class="text-sm text-red-700 mt-1">
+                        Cancelada {{ attention.cancelled_at ? 'el ' + new Date(attention.cancelled_at).toLocaleString('es-CO') : '' }}
+                        <template v-if="attention.cancelled_by?.name">por {{ attention.cancelled_by.name }}</template>
+                    </p>
                 </div>
 
                 <!-- Resumen -->
@@ -213,7 +239,7 @@ function deleteService(asId) {
                             </div>
                             <div class="flex gap-2">
                                 <button v-if="attention.status === 'in_progress'" @click="openEditService(as)" class="text-xs text-indigo-600 hover:text-indigo-900">Definir Precio Final</button>
-                                <button v-if="attention.status !== 'paid'" @click="deleteService(as.id)" class="text-xs text-red-600 hover:text-red-900">Quitar</button>
+                                <button v-if="attention.status !== 'paid' && attention.status !== 'cancelled'" @click="deleteService(as.id)" class="text-xs text-red-600 hover:text-red-900">Quitar</button>
                             </div>
                         </div>
 
@@ -222,7 +248,7 @@ function deleteService(asId) {
                             <p class="text-xs font-medium text-gray-500 uppercase">Adicionales</p>
                             <div v-for="ad in as.additives" :key="ad.id" class="flex items-center justify-between text-sm">
                                 <span>{{ ad.additive?.name }}: {{ fmt(ad.price) }}</span>
-                                <button v-if="attention.status !== 'paid'" @click="deleteAdditive(as.id, ad.id)" class="text-red-400 hover:text-red-600 text-xs">x</button>
+                                <button v-if="attention.status !== 'paid' && attention.status !== 'cancelled'" @click="deleteAdditive(as.id, ad.id)" class="text-red-400 hover:text-red-600 text-xs">x</button>
                             </div>
                             <button v-if="attention.status === 'in_progress'" @click="showAddAdditive = as.id" class="text-xs text-indigo-600 hover:text-indigo-900 mt-1">+ Agregar</button>
                         </div>
@@ -235,7 +261,7 @@ function deleteService(asId) {
                             <p class="text-xs font-medium text-gray-500 uppercase">Descuentos</p>
                             <div v-for="d in as.discounts" :key="d.id" class="flex items-center justify-between text-sm">
                                 <span>{{ d.discount?.name }}: -{{ fmt(d.amount) }} <span v-if="d.reason" class="text-gray-400">({{ d.reason }})</span></span>
-                                <button v-if="attention.status !== 'paid'" @click="deleteDiscount(as.id, d.id)" class="text-red-400 hover:text-red-600 text-xs">x</button>
+                                <button v-if="attention.status !== 'paid' && attention.status !== 'cancelled'" @click="deleteDiscount(as.id, d.id)" class="text-red-400 hover:text-red-600 text-xs">x</button>
                             </div>
                         </div>
                         <button v-if="attention.status === 'in_progress' && !as.discounts?.length" @click="showAddDiscount = as.id" class="text-xs text-indigo-600 hover:text-indigo-900 mt-2">+ Agregar Descuento</button>
@@ -401,6 +427,29 @@ function deleteService(asId) {
                         <div class="mt-6 flex justify-end gap-3">
                             <SecondaryButton @click="showAddDiscount = null">Cancelar</SecondaryButton>
                             <PrimaryButton @click="submitAddDiscount(showAddDiscount)" :disabled="addDiscountForm.processing">Agregar</PrimaryButton>
+                        </div>
+                    </div>
+                </Modal>
+
+                <!-- Modal Cancelar Atención -->
+                <Modal :show="showCancelModal" @close="showCancelModal = false">
+                    <div class="p-6">
+                        <h2 class="text-lg font-medium text-gray-900 mb-4">Cancelar Atención #{{ attention.id }}</h2>
+                        <p class="text-sm text-gray-500 mb-4">
+                            La atención pasará a estado <strong>Cancelada</strong> y liberará el bloqueo de tiempo del empleado.
+                            Los pagos registrados se conservan; si la atención estaba cerrada o pagada, las comisiones quedan en cero.
+                            Esta acción no se puede deshacer.
+                        </p>
+                        <div class="space-y-4">
+                            <div>
+                                <InputLabel for="cancel_reason" value="Motivo de cancelación *" />
+                                <textarea id="cancel_reason" v-model="cancelForm.reason" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm" rows="3" placeholder="Ej: el cliente no asistió..." />
+                                <InputError :message="cancelForm.errors.reason" class="mt-2" />
+                            </div>
+                        </div>
+                        <div class="mt-6 flex justify-end gap-3">
+                            <SecondaryButton @click="showCancelModal = false">Volver</SecondaryButton>
+                            <DangerButton @click="submitCancel" :disabled="cancelForm.processing">Cancelar Atención</DangerButton>
                         </div>
                     </div>
                 </Modal>

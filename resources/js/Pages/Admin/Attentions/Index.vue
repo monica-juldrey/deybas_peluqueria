@@ -2,11 +2,13 @@
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import InputLabel from '@/Components/InputLabel.vue';
+import InputError from '@/Components/InputError.vue';
 import Modal from '@/Components/Modal.vue';
 import MonthlyCalendar from '@/Components/MonthlyCalendar.vue';
 import DailyScheduleGrid from '@/Components/DailyScheduleGrid.vue';
 import ServiceDetailModal from '@/Components/ServiceDetailModal.vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
 
 const props = defineProps({
@@ -23,6 +25,7 @@ const statusLabels = {
     in_progress: 'En Atención',
     closed: 'Cerrada',
     paid: 'Pagada',
+    cancelled: 'Cancelada',
 };
 
 const statusColors = {
@@ -30,12 +33,35 @@ const statusColors = {
     in_progress: 'bg-blue-100 text-blue-800',
     closed: 'bg-orange-100 text-orange-800',
     paid: 'bg-green-100 text-green-800',
+    cancelled: 'bg-gray-200 text-gray-700',
 };
 
 const confirmDelete = ref(false);
 const attentionToDelete = ref(null);
 const selectedService = ref(null);
 const gridDate = ref(localDateString(new Date()));
+const confirmCancel = ref(false);
+const attentionToCancel = ref(null);
+const cancelForm = useForm({ reason: '' });
+
+function openCancelModal(attention) {
+    attentionToCancel.value = attention;
+    cancelForm.reset();
+    confirmCancel.value = true;
+}
+
+function submitCancel() {
+    if (!attentionToCancel.value) return;
+
+    cancelForm.post(route('admin.attentions.cancel', attentionToCancel.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            confirmCancel.value = false;
+            attentionToCancel.value = null;
+            cancelForm.reset();
+        },
+    });
+}
 
 function localDateString(d) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -209,6 +235,7 @@ function handleCreateSlot(payload) {
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-right text-sm font-medium">
                                         <Link :href="route('admin.attentions.show', attention.id)" class="me-3 text-indigo-600 hover:text-indigo-900">Ver</Link>
+                                        <button v-if="attention.status !== 'cancelled'" @click="openCancelModal(attention)" class="me-3 text-red-600 hover:text-red-900">Cancelar</button>
                                         <button v-if="attention.status === 'reserved'" @click="openDeleteModal(attention)" class="text-red-600 hover:text-red-900">Eliminar</button>
                                     </td>
                                 </tr>
@@ -236,6 +263,27 @@ function handleCreateSlot(payload) {
                 <div class="mt-6 flex justify-end">
                     <SecondaryButton @click="confirmDelete = false" class="me-3">Cancelar</SecondaryButton>
                     <DangerButton @click="deleteAttention">Eliminar</DangerButton>
+                </div>
+            </div>
+        </Modal>
+
+        <Modal :show="confirmCancel" @close="confirmCancel = false">
+            <div class="p-6">
+                <h2 class="text-lg font-medium text-gray-900">Cancelar Atención #{{ attentionToCancel?.id }}</h2>
+                <p class="mt-1 text-sm text-gray-600">
+                    La atención pasará a estado <strong>Cancelada</strong> y liberará el bloqueo de tiempo del empleado.
+                    Esta acción no se puede deshacer.
+                </p>
+                <div class="mt-4 space-y-4">
+                    <div>
+                        <InputLabel for="cancel_reason" value="Motivo de cancelación *" />
+                        <textarea id="cancel_reason" v-model="cancelForm.reason" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm" rows="3" placeholder="Ej: el cliente no asistió..." />
+                        <InputError :message="cancelForm.errors.reason" class="mt-2" />
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-end">
+                    <SecondaryButton @click="confirmCancel = false" class="me-3">Volver</SecondaryButton>
+                    <DangerButton @click="submitCancel" :disabled="cancelForm.processing">Cancelar Atención</DangerButton>
                 </div>
             </div>
         </Modal>

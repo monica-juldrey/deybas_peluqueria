@@ -91,6 +91,7 @@ const statusColors = {
     in_progress: 'bg-blue-100 text-blue-800 border-blue-300',
     closed: 'bg-orange-100 text-orange-800 border-orange-300',
     paid: 'bg-green-100 text-green-800 border-green-300',
+    cancelled: 'bg-gray-200 text-gray-700 border-gray-300',
 };
 
 function formatTime(time) {

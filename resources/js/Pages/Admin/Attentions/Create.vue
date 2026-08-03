@@ -85,7 +85,7 @@ onMounted(() => {
 
                         <div class="mb-6 flex flex-wrap gap-4">
                             <div class="flex-1 min-w-[200px]">
-                                <InputLabel for="scheduled_date" value="Fecha Programada" />
+                                <InputLabel for="scheduled_date" value="Fecha Programada *" />
                                 <TextInput id="scheduled_date" v-model="form.scheduled_date" type="date" class="mt-1 block w-full" />
                                 <InputError :message="form.errors.scheduled_date" class="mt-2" />
                             </div>
