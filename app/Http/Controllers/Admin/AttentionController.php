@@ -83,8 +83,13 @@ class AttentionController extends Controller
                 $scheduledEndTime = $scheduling->calculateEndTime($request->scheduled_time, $totalMinutes);
             }
 
+            // Created inside the transaction so a later failure leaves no orphan client.
+            $clientId = $request->filled('new_client')
+                ? Client::create($request->validated('new_client'))->id
+                : $request->client_id;
+
             $attention = Attention::create([
-                'client_id' => $request->client_id,
+                'client_id' => $clientId,
                 'scheduled_date' => $request->scheduled_date,
                 'scheduled_time' => $request->scheduled_time,
                 'scheduled_end_time' => $scheduledEndTime,

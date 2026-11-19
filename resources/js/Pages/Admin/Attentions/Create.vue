@@ -21,8 +21,11 @@ const clientOptions = computed(() => props.clients.map(c => ({ value: c.id, labe
 const serviceOptions = computed(() => props.services.map(s => ({ value: s.id, label: `${s.name} — $${Number(s.base_price).toLocaleString()}` })));
 const employeeOptions = computed(() => props.employees.map(e => ({ value: e.id, label: e.name })));
 
+const isNewClient = ref(false);
+
 const form = useForm({
     client_id: '',
+    new_client: { name: '', phone: '', document: '', email: '' },
     scheduled_date: '',
     scheduled_time: '',
     notes: '',
@@ -47,8 +50,21 @@ function onServiceChange(index) {
     }
 }
 
+function toggleNewClient() {
+    isNewClient.value = !isNewClient.value;
+    form.clearErrors('client_id', 'new_client', 'new_client.name', 'new_client.phone', 'new_client.document', 'new_client.email');
+}
+
 function submit() {
-    form.post(route('admin.attentions.store'));
+    form
+        .transform((data) => {
+            if (isNewClient.value) {
+                return { ...data, client_id: null };
+            }
+            const { new_client, ...rest } = data;
+            return rest;
+        })
+        .post(route('admin.attentions.store'));
 }
 
 onMounted(() => {
@@ -74,6 +90,7 @@ onMounted(() => {
                     <form @submit.prevent="submit" class="p-6">
                         <div class="mb-6">
                             <SearchableSelect
+                                v-if="!isNewClient"
                                 v-model="form.client_id"
                                 :options="clientOptions"
                                 label="Cliente *"
@@ -81,6 +98,35 @@ onMounted(() => {
                                 searchPlaceholder="Buscar cliente..."
                                 :error="form.errors.client_id"
                             />
+                            <div v-else>
+                                <InputLabel value="Nuevo Cliente" />
+                                <div class="mt-1 flex flex-wrap gap-4 rounded-lg border p-4">
+                                    <div class="flex-1 min-w-[200px]">
+                                        <InputLabel for="new_client_name" value="Nombre *" />
+                                        <TextInput id="new_client_name" v-model="form.new_client.name" type="text" class="mt-1 block w-full" />
+                                        <InputError :message="form.errors['new_client.name']" class="mt-2" />
+                                    </div>
+                                    <div class="flex-1 min-w-[200px]">
+                                        <InputLabel for="new_client_phone" value="Teléfono" />
+                                        <TextInput id="new_client_phone" v-model="form.new_client.phone" type="text" class="mt-1 block w-full" />
+                                        <InputError :message="form.errors['new_client.phone']" class="mt-2" />
+                                    </div>
+                                    <div class="flex-1 min-w-[200px]">
+                                        <InputLabel for="new_client_document" value="Documento" />
+                                        <TextInput id="new_client_document" v-model="form.new_client.document" type="text" class="mt-1 block w-full" />
+                                        <InputError :message="form.errors['new_client.document']" class="mt-2" />
+                                    </div>
+                                    <div class="flex-1 min-w-[200px]">
+                                        <InputLabel for="new_client_email" value="Email" />
+                                        <TextInput id="new_client_email" v-model="form.new_client.email" type="email" class="mt-1 block w-full" />
+                                        <InputError :message="form.errors['new_client.email']" class="mt-2" />
+                                    </div>
+                                </div>
+                                <InputError :message="form.errors.new_client || form.errors.client_id" class="mt-2" />
+                            </div>
+                            <button type="button" @click="toggleNewClient" class="mt-2 text-sm text-indigo-600 hover:text-indigo-900">
+                                {{ isNewClient ? 'Seleccionar cliente existente' : '+ Nuevo cliente' }}
+                            </button>
                         </div>
 
                         <div class="mb-6 flex flex-wrap gap-4">

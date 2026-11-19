@@ -13,8 +13,15 @@ class StoreClientRequest extends FormRequest
 
     public function rules(): array
     {
-        $clientId = $this->route('client')?->id;
+        return self::fieldRules();
+    }
 
+    /**
+     * Shared with StoreAttentionRequest, which validates the same fields
+     * nested under `new_client` when a client is created inline.
+     */
+    public static function fieldRules(): array
+    {
         return [
             'name' => ['required', 'string', 'max:255'],
             'document' => ['nullable', 'string', 'max:50'],
