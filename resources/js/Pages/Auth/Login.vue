@@ -154,7 +154,8 @@ const slides = [
                             </svg>
                         </a>
                     </p>
-                    <p class="mt-1">Calle 51A 4N 68</p>
+                    <p class="mt-1">Calle 51A 4N 68, barrio Evaristo García, Cali</p>
+                    <p class="text-xs text-gray-400">Cerca de Manjar Blanco</p>
                 </div>
             </div>
         </div>
