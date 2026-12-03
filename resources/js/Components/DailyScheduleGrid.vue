@@ -6,9 +6,15 @@ const props = defineProps({
     employees: { type: Array, required: true },
     date: { type: String, required: true },
     blocks: { type: Array, default: () => [] },
+    // Read-only mode (employee view): empty slots are not clickable.
+    readonly: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['prev-day', 'next-day', 'select-service', 'create-slot']);
+
+function createSlot(payload) {
+    if (!props.readonly) emit('create-slot', payload);
+}
 
 const SLOT_MINUTES = 30;
 
@@ -199,7 +205,7 @@ function formatTime(time) {
                             :rowspan="grid[emp.id]?.[slotIndex]?.spanSlots || 1"
                             class="border-r border-b border-gray-200 px-1 py-1 align-top"
                             :class="!grid[emp.id]?.[slotIndex] || grid[emp.id]?.[slotIndex]?.continues ? '' : (grid[emp.id]?.[slotIndex]?.spanSlots > 1 ? '' : 'hover:bg-gray-50 cursor-pointer')"
-                            @click="(grid[emp.id]?.[slotIndex] && !grid[emp.id]?.[slotIndex]?.continues) || blockAt(emp.id, slot) ? null : emit('create-slot', { date, time: slot, employeeId: emp.id })">
+                            @click="(grid[emp.id]?.[slotIndex] && !grid[emp.id]?.[slotIndex]?.continues) || blockAt(emp.id, slot) ? null : createSlot({ date, time: slot, employeeId: emp.id })">
                             <div v-if="grid[emp.id]?.[slotIndex] && !grid[emp.id]?.[slotIndex]?.continues"
                                 @click.stop="emit('select-service', grid[emp.id][slotIndex])"
                                 class="text-xs rounded px-1.5 py-1 border border-l-4 hover:opacity-80 transition"
@@ -231,9 +237,10 @@ function formatTime(time) {
                                 <span class="text-[10px] font-medium text-gray-500">✕</span>
                             </div>
                             <div v-else-if="!grid[emp.id]?.[slotIndex]"
-                                class="h-full min-h-[32px] flex items-center justify-center hover:bg-gray-50 cursor-pointer"
-                                @click.stop="emit('create-slot', { date, time: slot, employeeId: emp.id })">
-                                <span class="text-[10px] text-gray-300">+</span>
+                                class="h-full min-h-[32px] flex items-center justify-center"
+                                :class="readonly ? '' : 'hover:bg-gray-50 cursor-pointer'"
+                                @click.stop="createSlot({ date, time: slot, employeeId: emp.id })">
+                                <span v-if="!readonly" class="text-[10px] text-gray-300">+</span>
                             </div>
                         </td>
                     </tr>

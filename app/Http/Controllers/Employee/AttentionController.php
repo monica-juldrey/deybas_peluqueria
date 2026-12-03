@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Employee;
 
 use App\Http\Controllers\Controller;
 use App\Models\Attention;
+use App\Models\EmployeeBlock;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -23,7 +25,7 @@ class AttentionController extends Controller
             ->whereNotNull('scheduled_date')
             ->whereYear('scheduled_date', $year)
             ->whereMonth('scheduled_date', $month)
-            ->with(['client', 'services.service'])
+            ->with(['client', 'services.service', 'services.employee'])
             ->orderBy('scheduled_date')
             ->orderBy('scheduled_time')
             ->get()
@@ -33,6 +35,14 @@ class AttentionController extends Controller
 
         return Inertia::render('Employee/Dashboard', [
             'attentions' => $attentions,
+            // Day grid: only the authenticated employee gets a column, and only
+            // their own active blocks are shaded.
+            'employees' => [$request->user()->only(['id', 'name', 'display_color'])],
+            'blocks' => EmployeeBlock::active()
+                ->where('employee_id', $employeeId)
+                ->whereDate('date_from', '<=', Carbon::create($year, $month)->endOfMonth()->format('Y-m-d'))
+                ->whereDate('date_to', '>=', Carbon::create($year, $month)->startOfMonth()->format('Y-m-d'))
+                ->get(),
             'calendarYear' => $year,
             'calendarMonth' => $month,
         ]);

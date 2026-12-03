@@ -8,6 +8,8 @@ const props = defineProps({
     // Drives the colour legend. Optional so the component keeps working for any
     // caller that has no employee list at hand.
     employees: { type: Array, default: () => [] },
+    // Read-only mode (employee view): hides the "create attention" shortcut.
+    readonly: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['prev-month', 'next-month', 'select-service', 'create-for-date']);
@@ -173,7 +175,7 @@ function formatTime(time) {
                         class="text-xs text-gray-500 px-1">
                         +{{ attentionsByDate[day.date].length - 3 }} más
                     </span>
-                    <button v-if="day.currentMonth"
+                    <button v-if="day.currentMonth && !readonly"
                         @click.stop="emit('create-for-date', { date: day.date })"
                         class="w-full text-xs text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded px-1 py-0.5 mt-0.5 transition"
                         title="Crear atención">
