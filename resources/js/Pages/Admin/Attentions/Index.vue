@@ -117,7 +117,7 @@ function handleCreateSlot(payload) {
                 </div>
 
                 <!-- Grilla -->
-                <div v-if="activeTab === grid">
+                <div v-if="activeTab === 'grid'">
                     <AttentionGridPanel
                         :attentions="attentions"
                         :employees="employees"
@@ -128,11 +128,11 @@ function handleCreateSlot(payload) {
                 </div>
 
                 <!-- Lista -->
-                <div v-if="activeTab === list">
+                <div v-if="activeTab === 'list'">
                     <AttentionList :attentions="attentions" show-route="admin.attentions.show">
                         <template #actions="{ attention }">
-                            <button v-if="attention.status !== cancelled" @click="openCancelModal(attention)" class="me-3 text-red-600 hover:text-red-900">Cancelar</button>
-                            <button v-if="attention.status === reserved" @click="openDeleteModal(attention)" class="text-red-600 hover:text-red-900">Eliminar</button>
+                            <button v-if="attention.status !== 'cancelled'" @click="openCancelModal(attention)" class="me-3 text-red-600 hover:text-red-900">Cancelar</button>
+                            <button v-if="attention.status === 'reserved'" @click="openDeleteModal(attention)" class="text-red-600 hover:text-red-900">Eliminar</button>
                         </template>
                     </AttentionList>
                 </div>
