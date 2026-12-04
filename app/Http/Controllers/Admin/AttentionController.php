@@ -139,28 +139,88 @@ class AttentionController extends Controller
 
     public function edit(Attention $attention): Response
     {
-        $clients = Client::orderBy('name')->get();
+        $this->assertEditable($attention);
 
         return Inertia::render('Admin/Attentions/Edit', [
             'attention' => $attention->load('services.service', 'services.employee'),
-            'clients' => $clients,
+            'clients' => Client::orderBy('name')->get(),
+            'services' => Service::where('is_active', true)->orderBy('name')->get(),
+            'employees' => User::where('role', 'employee')->orderBy('name')->get(),
         ]);
     }
 
     public function update(StoreAttentionRequest $request, Attention $attention): RedirectResponse
     {
-        if ($attention->status !== 'reserved') {
-            abort(422, 'Solo se puede editar una atención reservada.');
+        $this->assertEditable($attention);
+
+        return DB::transaction(function () use ($request, $attention) {
+            $attention->update([
+                'client_id' => $request->client_id,
+                'scheduled_date' => $request->scheduled_date,
+                'scheduled_time' => $request->scheduled_time,
+                'notes' => $request->notes,
+            ]);
+
+            $this->syncServices($attention, $request->services);
+
+            $attention->load('services');
+            $this->calculator->recalculateAttentionTotals($attention);
+
+            // recalculateEndTime() is a no-op without a start time, so a cleared
+            // time must reset the stored end time explicitly.
+            if (! $attention->scheduled_time && $attention->scheduled_end_time) {
+                $attention->scheduled_end_time = null;
+                $attention->saveQuietly();
+            }
+
+            return redirect()->route('admin.attentions.show', $attention);
+        });
+    }
+
+    /**
+     * Only unfinished attentions (reserved / in progress) can be edited.
+     */
+    private function assertEditable(Attention $attention): void
+    {
+        if (! in_array($attention->status, [Attention::STATUS_RESERVED, Attention::STATUS_IN_PROGRESS], true)) {
+            abort(422, 'Solo se puede editar una atención reservada o en curso.');
+        }
+    }
+
+    /**
+     * Updates existing services by id (keeping commission rate, final price,
+     * additives and discounts), creates the ones without id and deletes the
+     * ones no longer submitted (their additives/discounts cascade).
+     */
+    private function syncServices(Attention $attention, array $servicesData): void
+    {
+        $existing = $attention->services()->get()->keyBy('id');
+        $keptIds = [];
+
+        foreach ($servicesData as $serviceData) {
+            $duration = $serviceData['duration_minutes']
+                ?? Service::find($serviceData['service_id'])?->duration_minutes
+                ?? 60;
+
+            $values = [
+                'service_id' => $serviceData['service_id'],
+                'employee_id' => $serviceData['employee_id'],
+                'estimated_price' => $serviceData['estimated_price'],
+                'duration_minutes' => $duration,
+            ];
+
+            $current = isset($serviceData['id']) ? $existing->get($serviceData['id']) : null;
+
+            if ($current) {
+                $current->update($values);
+                $keptIds[] = $current->id;
+            } else {
+                $created = $attention->services()->create($values + ['commission_rate' => 50]);
+                $keptIds[] = $created->id;
+            }
         }
 
-        $attention->update([
-            'client_id' => $request->client_id,
-            'scheduled_date' => $request->scheduled_date,
-            'scheduled_time' => $request->scheduled_time,
-            'notes' => $request->notes,
-        ]);
-
-        return redirect()->route('admin.attentions.show', $attention);
+        $attention->services()->whereNotIn('id', $keptIds)->delete();
     }
 
     public function destroy(Attention $attention): RedirectResponse

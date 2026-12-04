@@ -7,6 +7,7 @@ use App\Services\BlockService;
 use App\Services\SchedulingService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class StoreAttentionRequest extends FormRequest
@@ -26,6 +27,12 @@ class StoreAttentionRequest extends FormRequest
             'scheduled_time' => ['nullable', 'date_format:H:i'],
             'notes' => ['nullable', 'string'],
             'services' => ['required', 'array', 'min:1'],
+            // Present only when editing: id of an existing service line to keep.
+            'services.*.id' => [
+                'nullable',
+                'integer',
+                Rule::exists('attention_services', 'id')->where('attention_id', $this->route('attention')?->id),
+            ],
             'services.*.service_id' => ['required', 'exists:services,id'],
             'services.*.employee_id' => ['required', 'exists:users,id'],
             'services.*.estimated_price' => ['required', 'numeric', 'min:0'],

@@ -158,6 +158,9 @@ function submitCancel() {
                     <span :class="['inline-flex items-center rounded-full px-3 py-1 text-sm font-medium', statusColors[attention.status]]">
                         {{ statusLabels[attention.status] }}
                     </span>
+                    <Link v-if="['reserved', 'in_progress'].includes(attention.status)" :href="route('admin.attentions.edit', attention.id)">
+                        <SecondaryButton>Editar</SecondaryButton>
+                    </Link>
                     <Link :href="calendarUrl">
                         <SecondaryButton>Volver al Calendario</SecondaryButton>
                     </Link>
